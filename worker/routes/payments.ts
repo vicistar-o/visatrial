@@ -1,0 +1,531 @@
+import { Hono } from 'hono';
+import {
+  generateId,
+  generateReferralCode,
+  hmacSha512Hex,
+  timingSafeEqual,
+} from '../lib/crypto';
+import type { IntakePayload, RuntimeEnv } from '../lib/prompts';
+
+type PlanType = 'step1_continue' | 'step2_full_training';
+type CurrencyCode = 'USD' | 'NGN';
+
+interface UserRow {
+  id: string;
+  email: string;
+  credits_remaining: number;
+  tier: string;
+  referral_code: string;
+  referred_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PaymentRow {
+  id: string;
+  reference: string;
+  provider: string;
+  email: string;
+  user_id: string | null;
+  session_id: string | null;
+  plan: string;
+  amount: number;
+  currency: string;
+  credits_granted: number;
+  status: string;
+  raw_payload: string | null;
+  created_at: string;
+}
+
+interface PaymentInitBody {
+  email?: string;
+  plan?: PlanType;
+  currency?: CurrencyCode;
+  anonymousSessionId?: string;
+  intake?: IntakePayload;
+  refCode?: string;
+  sessionId?: string;
+  riskFlag?: string;
+}
+
+interface PaystackVerifyResponse {
+  status?: boolean;
+  message?: string;
+  data?: {
+    status?: string;
+    reference?: string;
+    amount?: number;
+    currency?: string;
+  };
+}
+
+interface PaystackWebhookPayload {
+  event?: string;
+  data?: {
+    reference?: string;
+    status?: string;
+    amount?: number;
+    currency?: string;
+  };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const PLAN_PRICING: Record<PlanType, Record<CurrencyCode, { major: number; minor: number }>> = {
+  step1_continue: {
+    USD: { major: 4.99, minor: 499 },
+    NGN: { major: 4900, minor: 490000 },
+  },
+  step2_full_training: {
+    USD: { major: 14.99, minor: 1499 },
+    NGN: { major: 14900, minor: 1490000 },
+  },
+};
+
+const DEFAULT_INTAKE: IntakePayload = {
+  visaType: 'b1b2',
+  priorRefusal: false,
+  sponsor: 'myself',
+  maritalStatus: 'single_under_30',
+  workStatus: 'employed_under_2y',
+  travelHistory: 'never',
+  appointmentWindow: 'this_month',
+  moneyStakes: '185',
+  biggestWorry: 'freezing',
+};
+
+async function findOrCreateUser(
+  db: D1Database,
+  email: string,
+  refCode?: string
+): Promise<UserRow> {
+  const existing = await db
+    .prepare(
+      `SELECT id, email, credits_remaining, tier, referral_code, referred_by, created_at, updated_at
+       FROM users WHERE lower(email) = ?`
+    )
+    .bind(email)
+    .first<UserRow>();
+
+  if (existing) {
+    // Attach referrer once if missing and a valid external referral code was supplied
+    if (!existing.referred_by && refCode && refCode.trim().length > 0) {
+      const normalizedRef = refCode.trim().toUpperCase();
+      if (normalizedRef !== existing.referral_code) {
+        const referrer = await db
+          .prepare(`SELECT id FROM users WHERE referral_code = ?`)
+          .bind(normalizedRef)
+          .first<{ id: string }>();
+
+        if (referrer && referrer.id !== existing.id) {
+          const now = new Date().toISOString();
+          await db
+            .prepare(`UPDATE users SET referred_by = ?, updated_at = ? WHERE id = ? AND referred_by IS NULL`)
+            .bind(referrer.id, now, existing.id)
+            .run();
+          existing.referred_by = referrer.id;
+        }
+      }
+    }
+    return existing;
+  }
+
+  let referredBy: string | null = null;
+  if (refCode && refCode.trim().length > 0) {
+    const referrer = await db
+      .prepare(`SELECT id FROM users WHERE referral_code = ?`)
+      .bind(refCode.trim().toUpperCase())
+      .first<{ id: string }>();
+    if (referrer) {
+      referredBy = referrer.id;
+    }
+  }
+
+  const now = new Date().toISOString();
+  const userId = generateId('usr');
+  const referralCode = generateReferralCode();
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO users
+       (id, email, credits_remaining, tier, referral_code, referred_by, created_at, updated_at)
+       VALUES (?, ?, 0, 'free', ?, ?, ?, ?)`
+    )
+    .bind(userId, email, referralCode, referredBy, now, now)
+    .run();
+
+  const created = await db
+    .prepare(
+      `SELECT id, email, credits_remaining, tier, referral_code, referred_by, created_at, updated_at
+       FROM users WHERE lower(email) = ?`
+    )
+    .bind(email)
+    .first<UserRow>();
+
+  if (!created) {
+    throw new Error('Failed to create or retrieve user account');
+  }
+
+  return created;
+}
+
+export async function grantPaymentIdempotently(
+  db: D1Database,
+  paymentRef: string,
+  rawPayload: unknown
+): Promise<{
+  granted: boolean;
+  payment: PaymentRow;
+  user: UserRow;
+  sessionId: string;
+} | null> {
+  const payment = await db
+    .prepare(
+      `SELECT id, reference, provider, email, user_id, session_id, plan, amount, currency, credits_granted, status, raw_payload, created_at
+       FROM payments WHERE reference = ?`
+    )
+    .bind(paymentRef)
+    .first<PaymentRow>();
+
+  if (!payment) return null;
+
+  const user = await findOrCreateUser(db, payment.email.toLowerCase());
+  const sessionId = payment.session_id || '';
+
+  if (payment.status === 'paid') {
+    return { granted: false, payment, user, sessionId };
+  }
+
+  const now = new Date().toISOString();
+  const creditsToGrant = payment.plan === 'step2_full_training' ? 8 : 0;
+  const serializedPayload = rawPayload ? JSON.stringify(rawPayload).slice(0, 8000) : payment.raw_payload;
+
+  // Atomic conditional status transition guarantees single execution under concurrent webhook + verify calls.
+  const markResult = await db
+    .prepare(
+      `UPDATE payments
+       SET status = 'paid', user_id = ?, credits_granted = ?, raw_payload = ?
+       WHERE reference = ? AND status != 'paid'`
+    )
+    .bind(user.id, creditsToGrant, serializedPayload, paymentRef)
+    .run();
+
+  if (markResult.meta.changes === 0) {
+    const freshPayment = await db
+      .prepare(
+        `SELECT id, reference, provider, email, user_id, session_id, plan, amount, currency, credits_granted, status, raw_payload, created_at
+         FROM payments WHERE reference = ?`
+      )
+      .bind(paymentRef)
+      .first<PaymentRow>();
+    const freshUser = await findOrCreateUser(db, payment.email.toLowerCase());
+    return {
+      granted: false,
+      payment: freshPayment ?? payment,
+      user: freshUser,
+      sessionId,
+    };
+  }
+
+  const batch: D1PreparedStatement[] = [];
+
+  if (payment.plan === 'step2_full_training') {
+    batch.push(
+      db
+        .prepare(
+          `UPDATE users
+           SET credits_remaining = credits_remaining + 8, tier = 'full_training', updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(now, user.id)
+    );
+  } else {
+    batch.push(
+      db
+        .prepare(
+          `UPDATE users
+           SET tier = CASE WHEN tier = 'free' THEN 'step1' ELSE tier END, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(now, user.id)
+    );
+
+    if (sessionId) {
+      batch.push(
+        db
+          .prepare(
+            `UPDATE sessions
+             SET user_id = ?, stage = 'paid_q4_q6', updated_at = ?
+             WHERE id = ?`
+          )
+          .bind(user.id, now, sessionId)
+      );
+    }
+  }
+
+  if (user.referred_by) {
+    const commissionMinor = Math.round(payment.amount * 0.25);
+    if (commissionMinor > 0) {
+      batch.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO referrals
+             (id, referrer_user_id, referred_email, payment_id, commission_amount, currency, status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`
+          )
+          .bind(
+            generateId('ref'),
+            user.referred_by,
+            user.email,
+            payment.id,
+            commissionMinor,
+            payment.currency,
+            now
+          )
+      );
+    }
+  }
+
+  if (batch.length > 0) {
+    await db.batch(batch);
+  }
+
+  const updatedPayment = await db
+    .prepare(
+      `SELECT id, reference, provider, email, user_id, session_id, plan, amount, currency, credits_granted, status, raw_payload, created_at
+       FROM payments WHERE reference = ?`
+    )
+    .bind(paymentRef)
+    .first<PaymentRow>();
+  const updatedUser = await findOrCreateUser(db, user.email.toLowerCase());
+
+  return {
+    granted: true,
+    payment: updatedPayment ?? { ...payment, status: 'paid', credits_granted: creditsToGrant },
+    user: updatedUser,
+    sessionId,
+  };
+}
+
+export const paymentRoutes = new Hono<{ Bindings: RuntimeEnv }>();
+
+paymentRoutes.post('/init', async (c) => {
+  let body: PaymentInitBody;
+  try {
+    body = (await c.req.json()) as PaymentInitBody;
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!EMAIL_RE.test(email)) {
+    return c.json({ error: 'Please enter a valid email address.' }, 400);
+  }
+
+  const plan: PlanType = body.plan === 'step2_full_training' ? 'step2_full_training' : 'step1_continue';
+  const currency: CurrencyCode = body.currency === 'NGN' ? 'NGN' : 'USD';
+  const price = PLAN_PRICING[plan][currency];
+  const anonymousSessionId =
+    typeof body.anonymousSessionId === 'string' && body.anonymousSessionId.trim()
+      ? body.anonymousSessionId.trim().slice(0, 128)
+      : generateId('anon');
+
+  const user = await findOrCreateUser(c.env.DB, email, body.refCode);
+  const now = new Date().toISOString();
+
+  let sessionId = typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : '';
+  const intakeJson = JSON.stringify(body.intake ?? DEFAULT_INTAKE);
+  const riskFlag = typeof body.riskFlag === 'string' ? body.riskFlag.slice(0, 128) : null;
+
+  if (sessionId) {
+    const existingSession = await c.env.DB.prepare(`SELECT id FROM sessions WHERE id = ?`)
+      .bind(sessionId)
+      .first<{ id: string }>();
+
+    if (!existingSession) {
+      sessionId = '';
+    } else {
+      await c.env.DB.prepare(
+        `UPDATE sessions SET user_id = COALESCE(user_id, ?), intake_json = ?, updated_at = ? WHERE id = ?`
+      )
+        .bind(user.id, intakeJson, now, sessionId)
+        .run();
+    }
+  }
+
+  if (!sessionId) {
+    sessionId = generateId('ses');
+    const stage = plan === 'step2_full_training' ? 'full_training' : 'free_q1_q3';
+    await c.env.DB.prepare(
+      `INSERT INTO sessions
+       (id, anonymous_session_id, user_id, intake_json, risk_flag, officer_mode, input_mode, stage, status, current_turn, turns_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'standard', 'voice', ?, 'pending_payment', 0, '[]', ?, ?)`
+    )
+      .bind(sessionId, anonymousSessionId, user.id, intakeJson, riskFlag, stage, now, now)
+      .run();
+  }
+
+  const usePaystack = Boolean(c.env.PAYSTACK_SECRET_KEY && currency === 'NGN');
+  const provider: 'paystack' | 'sandbox' = usePaystack ? 'paystack' : 'sandbox';
+  const reference = `vt_${plan === 'step1_continue' ? 's1' : 's2'}_${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`;
+
+  await c.env.DB.prepare(
+    `INSERT INTO payments
+     (id, reference, provider, email, user_id, session_id, plan, amount, currency, credits_granted, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?)`
+  )
+    .bind(
+      generateId('pay'),
+      reference,
+      provider,
+      email,
+      user.id,
+      sessionId,
+      plan,
+      price.minor,
+      currency,
+      now
+    )
+    .run();
+
+  return c.json({
+    reference,
+    provider,
+    email,
+    amount: price.major,
+    amountMinor: price.minor,
+    currency,
+    plan,
+    sessionId,
+    paystackPublicKey: provider === 'paystack' ? c.env.PAYSTACK_PUBLIC_KEY || null : null,
+  });
+});
+
+paymentRoutes.post('/webhooks/paystack', async (c) => {
+  const secretKey = c.env.PAYSTACK_SECRET_KEY;
+  if (!secretKey) {
+    return c.json({ error: 'Paystack webhook secret is not configured' }, 503);
+  }
+
+  const signature = c.req.header('x-paystack-signature') || '';
+  if (!signature) {
+    return c.json({ error: 'Missing Paystack signature' }, 401);
+  }
+
+  const rawBody = await c.req.text();
+  const expectedSig = await hmacSha512Hex(secretKey, rawBody);
+
+  if (!timingSafeEqual(expectedSig, signature.trim().toLowerCase())) {
+    return c.json({ error: 'Invalid Paystack signature' }, 401);
+  }
+
+  let payload: PaystackWebhookPayload;
+  try {
+    payload = JSON.parse(rawBody) as PaystackWebhookPayload;
+  } catch {
+    return c.json({ error: 'Invalid JSON payload' }, 400);
+  }
+
+  if (payload.event === 'charge.success' && payload.data?.reference) {
+    await grantPaymentIdempotently(c.env.DB, payload.data.reference, payload);
+  }
+
+  return c.json({ received: true });
+});
+
+paymentRoutes.post('/verify', async (c) => {
+  let body: { reference?: string };
+  try {
+    body = (await c.req.json()) as { reference?: string };
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const reference = typeof body.reference === 'string' ? body.reference.trim() : '';
+  if (!reference) {
+    return c.json({ error: 'Payment reference is required.' }, 400);
+  }
+
+  const payment = await c.env.DB.prepare(
+    `SELECT id, reference, provider, email, user_id, session_id, plan, amount, currency, credits_granted, status, raw_payload, created_at
+     FROM payments WHERE reference = ?`
+  )
+    .bind(reference)
+    .first<PaymentRow>();
+
+  if (!payment) {
+    return c.json({ error: 'Payment reference not found.' }, 404);
+  }
+
+  if (payment.status === 'paid') {
+    const user = await findOrCreateUser(c.env.DB, payment.email.toLowerCase());
+    return c.json({
+      verified: true,
+      reference: payment.reference,
+      plan: payment.plan as PlanType,
+      sessionId: payment.session_id || '',
+      user: {
+        id: user.id,
+        email: user.email,
+        credits_remaining: user.credits_remaining,
+        tier: user.tier,
+        referral_code: user.referral_code,
+      },
+    });
+  }
+
+  let verificationPayload: unknown = { mode: 'sandbox', verifiedAt: new Date().toISOString() };
+
+  if (payment.provider === 'paystack') {
+    if (!c.env.PAYSTACK_SECRET_KEY) {
+      return c.json({ error: 'Paystack secret key is not configured for verification.' }, 503);
+    }
+
+    const verifyRes = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${c.env.PAYSTACK_SECRET_KEY}`,
+        },
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    if (!verifyRes.ok) {
+      return c.json({ error: 'Unable to verify payment with Paystack right now.' }, 502);
+    }
+
+    const data = (await verifyRes.json()) as PaystackVerifyResponse;
+    if (
+      data.data?.status !== 'success' ||
+      (typeof data.data.amount === 'number' && data.data.amount < payment.amount) ||
+      (data.data.currency && data.data.currency.toUpperCase() !== payment.currency.toUpperCase())
+    ) {
+      return c.json({ verified: false, error: 'Payment has not been completed yet.' }, 402);
+    }
+
+    verificationPayload = data;
+  } else if (c.env.PAYSTACK_SECRET_KEY) {
+    // Reject sandbox shortcut when live gateway keys are configured in production.
+    return c.json({ error: 'Sandbox verification is disabled in live mode.' }, 403);
+  }
+
+  const granted = await grantPaymentIdempotently(c.env.DB, reference, verificationPayload);
+  if (!granted) {
+    return c.json({ error: 'Payment could not be finalized.' }, 500);
+  }
+
+  return c.json({
+    verified: true,
+    reference: granted.payment.reference,
+    plan: granted.payment.plan as PlanType,
+    sessionId: granted.sessionId,
+    user: {
+      id: granted.user.id,
+      email: granted.user.email,
+      credits_remaining: granted.user.credits_remaining,
+      tier: granted.user.tier,
+      referral_code: granted.user.referral_code,
+    },
+  });
+});

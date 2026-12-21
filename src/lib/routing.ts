@@ -1,0 +1,322 @@
+import type {
+  AudioClipSpec,
+  CutOffDecision,
+  FreeAudioClipId,
+  FreeTurnResult,
+  InputMode,
+  IntakeProfile,
+} from '../types/visatrial';
+
+export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
+  q1_f1: {
+    id: 'q1_f1',
+    src: '/audio/q1_f1.mp3',
+    text: 'Good morning. Passport and I-20. Why are you going to the US, and why this specific school?',
+    shortLabel: 'Opening • Purpose & School',
+  },
+  q1_b1b2: {
+    id: 'q1_b1b2',
+    src: '/audio/q1_b1b2.mp3',
+    text: "Good morning. Passport. What's the exact purpose of your trip, and how long are you staying?",
+    shortLabel: 'Opening • Trip Purpose',
+  },
+  q1_j1: {
+    id: 'q1_j1',
+    src: '/audio/q1_j1.mp3',
+    text: 'Good morning. Passport. What exact program are you going for, and who is sponsoring it?',
+    shortLabel: 'Opening • Exchange Program',
+  },
+  q2_refusal: {
+    id: 'q2_refusal',
+    src: '/audio/q2_refusal.mp3',
+    text: 'Hold on. I see a prior refusal on your file. What has actually changed in your situation since last time?',
+    shortLabel: 'File Flag • Prior Refusal',
+  },
+  q2_relative: {
+    id: 'q2_relative',
+    src: '/audio/q2_relative.mp3',
+    text: 'Why is a relative or friend paying thousands of dollars for your trip instead of you paying yourself?',
+    shortLabel: 'Funding • Third-Party Sponsor',
+  },
+  q2_parents: {
+    id: 'q2_parents',
+    src: '/audio/q2_parents.mp3',
+    text: 'Your parents are paying for this. What exactly do they do, and how much do they make a year?',
+    shortLabel: 'Funding • Parental Income',
+  },
+  q2_self: {
+    id: 'q2_self',
+    src: '/audio/q2_self.mp3',
+    text: "You're paying yourself. What do you do, how much do you earn a month, and why spend that much on one trip?",
+    shortLabel: 'Funding • Self-Funded',
+  },
+  q2_org: {
+    id: 'q2_org',
+    src: '/audio/q2_org.mp3',
+    text: 'An organization is funding you. Why did they pick you, and what happens the exact day this program ends?',
+    shortLabel: 'Funding • Organization',
+  },
+  q3_f1_return: {
+    id: 'q3_f1_return',
+    src: '/audio/q3_f1_return.mp3',
+    text: 'Be straight with me. Why pay all this money for a degree you can get at home—and what stops you from just staying after graduation?',
+    shortLabel: '214(b) • Post-Graduation Intent',
+  },
+  q3_young_notravel: {
+    id: 'q3_young_notravel',
+    src: '/audio/q3_young_notravel.mp3',
+    text: "You're young, unmarried, and you've never left your country before. Why should I believe you're actually coming back?",
+    shortLabel: '214(b) • Travel & Home Ties',
+  },
+  q3_thin_work: {
+    id: 'q3_thin_work',
+    src: '/audio/q3_thin_work.mp3',
+    text: 'Your job ties back home look thin. Give me one solid reason that forces you to return on time.',
+    shortLabel: '214(b) • Employment Ties',
+  },
+  q3_strong: {
+    id: 'q3_strong',
+    src: '/audio/q3_strong.mp3',
+    text: "Plenty of people with good jobs, families, and travel history still overstay. Give me one concrete reason—not a speech—why you can't stay past your return date.",
+    shortLabel: '214(b) • Overstay Scrutiny',
+  },
+  cut_silent: {
+    id: 'cut_silent',
+    src: '/audio/cut_silent.mp3',
+    text: "I didn't hear an answer. Freezing up at the window is an instant refusal. Speak clearly and try again.",
+    shortLabel: 'No Response Detected',
+  },
+  cut_ramble: {
+    id: 'cut_ramble',
+    src: '/audio/cut_ramble.mp3',
+    text: "Stop. That's way too long—real interviews last two minutes, not ten. Your file is already flagged under 214(b). Before I hand you a refusal slip, I have 3 direct follow-up questions.",
+    shortLabel: 'Cutoff • Answer Too Long',
+  },
+  cut_hesitate: {
+    id: 'cut_hesitate',
+    src: '/audio/cut_hesitate.mp3',
+    text: 'Hold on. You hesitated when I pressed you—and that answer just triggered a 214(b) red flag. Before I decide your file, I have 3 follow-up questions.',
+    shortLabel: 'Cutoff • Hesitation Flag',
+  },
+  cut_rehearsed: {
+    id: 'cut_rehearsed',
+    src: '/audio/cut_rehearsed.mp3',
+    text: 'Stop right there. That sounds memorized—like a YouTube script. Officers refuse rehearsed answers every day. Before I decide your file, I have 3 unscripted follow-up questions.',
+    shortLabel: 'Cutoff • Rehearsed Signal',
+  },
+};
+
+export const DANGER_WORDS: string[] = [
+  'stay',
+  'work',
+  'boyfriend',
+  'girlfriend',
+  'better life',
+  'maybe',
+  'uncle',
+  'figure out',
+  'move there',
+  'green card',
+];
+
+export const FILLER_WORDS: string[] = [
+  'um',
+  'uh',
+  'like',
+  'actually',
+  'basically',
+  'you know',
+  'erm',
+  'ah',
+];
+
+export interface RegionRefusalStat {
+  code: string;
+  label: string;
+  rate: number;
+  note: string;
+}
+
+export const REFUSAL_STATS_BY_REGION: Record<string, RegionRefusalStat> = {
+  NG: {
+    code: 'NG',
+    label: 'Nigeria',
+    rate: 57.0,
+    note: 'Over half of non-immigrant visitor applications face 214(b) refusals.',
+  },
+  GH: {
+    code: 'GH',
+    label: 'Ghana',
+    rate: 64.0,
+    note: 'Consular officers heavily scrutinize first-time travel and sponsor ties.',
+  },
+  KE: {
+    code: 'KE',
+    label: 'Kenya',
+    rate: 68.0,
+    note: 'High 214(b) refusal pressure for applicants without established employment ties.',
+  },
+  IN: {
+    code: 'IN',
+    label: 'India',
+    rate: 61.0,
+    note: 'F-1 and B-1/B-2 officers probe for scripted answers and weak funding clarity.',
+  },
+  GLOBAL_F1: {
+    code: 'GLOBAL_F1',
+    label: 'Global F-1',
+    rate: 35.0,
+    note: 'More than 1 in 3 student visa applicants worldwide are refused at the window.',
+  },
+  AFRICA_F1: {
+    code: 'AFRICA_F1',
+    label: 'Africa F-1',
+    rate: 64.0,
+    note: 'Nearly 2 in 3 African student visa applicants are denied under Section 214(b).',
+  },
+};
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function countPhraseMatches(normalizedText: string, phrase: string): number {
+  const escaped = escapeRegex(phrase.toLowerCase()).replace(/\s+/g, '\\s+');
+  const pattern = new RegExp(`\\b${escaped}\\b`, 'g');
+  const matches = normalizedText.match(pattern);
+  return matches ? matches.length : 0;
+}
+
+export function analyzeTranscriptText(text: string): {
+  wordCount: number;
+  fillerCount: number;
+  dangerWordsFound: string[];
+} {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { wordCount: 0, fillerCount: 0, dangerWordsFound: [] };
+  }
+
+  const normalized = trimmed.toLowerCase();
+  const words = trimmed.split(/\s+/).filter((token) => /[a-z0-9]/i.test(token));
+  const wordCount = words.length;
+
+  let fillerCount = 0;
+  for (const filler of FILLER_WORDS) {
+    fillerCount += countPhraseMatches(normalized, filler);
+  }
+
+  const dangerWordsFound: string[] = [];
+  for (const phrase of DANGER_WORDS) {
+    if (countPhraseMatches(normalized, phrase) > 0) {
+      dangerWordsFound.push(phrase);
+    }
+  }
+
+  return { wordCount, fillerCount, dangerWordsFound };
+}
+
+export function isSilentOrTroll(input: {
+  inputMode: InputMode;
+  hasRealVoice: boolean;
+  speakingDurationSeconds: number;
+  wordCount: number;
+}): boolean {
+  if (input.inputMode === 'silent') {
+    return input.wordCount < 4;
+  }
+  return (!input.hasRealVoice || input.speakingDurationSeconds < 2) && input.wordCount < 4;
+}
+
+export function selectQ1Clip(intake: IntakeProfile): AudioClipSpec {
+  if (intake.visaType === 'f1') {
+    return OFFICER_AUDIO_CLIPS.q1_f1;
+  }
+  if (intake.visaType === 'b1b2') {
+    return OFFICER_AUDIO_CLIPS.q1_b1b2;
+  }
+  return OFFICER_AUDIO_CLIPS.q1_j1;
+}
+
+export function selectQ2Clip(intake: IntakeProfile): AudioClipSpec {
+  if (intake.priorRefusal === true) {
+    return OFFICER_AUDIO_CLIPS.q2_refusal;
+  }
+  if (intake.sponsor === 'relative') {
+    return OFFICER_AUDIO_CLIPS.q2_relative;
+  }
+  if (intake.sponsor === 'parents') {
+    return OFFICER_AUDIO_CLIPS.q2_parents;
+  }
+  if (intake.sponsor === 'myself') {
+    return OFFICER_AUDIO_CLIPS.q2_self;
+  }
+  return OFFICER_AUDIO_CLIPS.q2_org;
+}
+
+export function selectQ3Clip(intake: IntakeProfile): AudioClipSpec {
+  if (
+    intake.visaType === 'f1' &&
+    (intake.maritalStatus === 'single_under_30' || intake.workStatus === 'unemployed_student')
+  ) {
+    return OFFICER_AUDIO_CLIPS.q3_f1_return;
+  }
+  if (intake.maritalStatus === 'single_under_30' && intake.travelHistory === 'never') {
+    return OFFICER_AUDIO_CLIPS.q3_young_notravel;
+  }
+  if (intake.workStatus === 'unemployed_student' || intake.workStatus === 'employed_under_2y') {
+    return OFFICER_AUDIO_CLIPS.q3_thin_work;
+  }
+  return OFFICER_AUDIO_CLIPS.q3_strong;
+}
+
+export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
+  if (
+    isSilentOrTroll({
+      inputMode: turn.inputMode,
+      hasRealVoice: turn.hasRealVoice,
+      speakingDurationSeconds: turn.speakingDurationSeconds,
+      wordCount: turn.wordCount,
+    })
+  ) {
+    const clip = OFFICER_AUDIO_CLIPS.cut_silent;
+    return {
+      clipId: 'cut_silent',
+      text: clip.text,
+      needsRetry: true,
+      reason: 'Insufficient response detected — freezing or answering under 4 words triggers an immediate refusal.',
+    };
+  }
+
+  if (turn.speakingDurationSeconds >= 25) {
+    const clip = OFFICER_AUDIO_CLIPS.cut_ramble;
+    return {
+      clipId: 'cut_ramble',
+      text: clip.text,
+      needsRetry: false,
+      reason: 'Response hit 25+ seconds. Officers cut off rambling answers to keep interviews under two minutes.',
+    };
+  }
+
+  if (turn.hesitationSeconds > 2.5 || turn.dangerWordsFound.length > 0) {
+    const clip = OFFICER_AUDIO_CLIPS.cut_hesitate;
+    const reason =
+      turn.dangerWordsFound.length > 0
+        ? `Trigger phrase detected (${turn.dangerWordsFound.slice(0, 2).join(', ')}) — raised immediate 214(b) intent suspicion.`
+        : `Delayed ${turn.hesitationSeconds.toFixed(1)}s before answering under pressure.`;
+    return {
+      clipId: 'cut_hesitate',
+      text: clip.text,
+      needsRetry: false,
+      reason,
+    };
+  }
+
+  const clip = OFFICER_AUDIO_CLIPS.cut_rehearsed;
+  return {
+    clipId: 'cut_rehearsed',
+    text: clip.text,
+    needsRetry: false,
+    reason: 'Delivery sounded overly polished and scripted — officers switch to unscripted follow-up traps.',
+  };
+}
