@@ -588,11 +588,19 @@ export function buildFreeTurnResult(params: {
   };
 }
 
+const KEYBOARD_FX_CLIPS = [
+  '/audio/fx_keyboard.mp3',
+  '/audio/fx_keyboard_2.mp3',
+  '/audio/fx_keyboard_3.mp3',
+  '/audio/fx_keyboard_4.mp3',
+] as const;
+
 export class EmbassyAudioPlayer {
   private muted = false;
   private activeAudio: HTMLAudioElement | null = null;
   private ambienceAudio: HTMLAudioElement | null = null;
   private fxAudio: HTMLAudioElement | null = null;
+  private lastKeyboardIdx = -1;
   private blobUrl: string | null = null;
   private blobCutTimer: ReturnType<typeof setTimeout> | null = null;
   private ambienceVolume = 0.1;
@@ -660,21 +668,35 @@ export class EmbassyAudioPlayer {
     }
   }
 
-  public async playKeyboardFx(src = '/audio/fx_keyboard.mp3', volume = 0.45): Promise<void> {
+  private pickKeyboardClip(): string {
+    if (KEYBOARD_FX_CLIPS.length <= 1) {
+      return KEYBOARD_FX_CLIPS[0];
+    }
+    let idx = Math.floor(Math.random() * KEYBOARD_FX_CLIPS.length);
+    if (idx === this.lastKeyboardIdx) {
+      idx = (idx + 1 + Math.floor(Math.random() * (KEYBOARD_FX_CLIPS.length - 1))) % KEYBOARD_FX_CLIPS.length;
+    }
+    this.lastKeyboardIdx = idx;
+    return KEYBOARD_FX_CLIPS[idx];
+  }
+
+  public async playKeyboardFx(src?: string, volume = 0.45): Promise<void> {
     if (typeof Audio === 'undefined' || this.muted) {
       return;
     }
+    const chosenSrc = src ?? this.pickKeyboardClip();
     try {
       if (!this.fxAudio) {
-        this.fxAudio = new Audio(src);
+        this.fxAudio = new Audio(chosenSrc);
         this.fxAudio.preload = 'auto';
       } else {
         this.fxAudio.pause();
         this.fxAudio.currentTime = 0;
-        if (!this.fxAudio.src.endsWith(src)) {
-          this.fxAudio.src = src;
+        if (!this.fxAudio.src.endsWith(chosenSrc)) {
+          this.fxAudio.src = chosenSrc;
         }
       }
+      this.fxAudio.playbackRate = src ? 1 : 0.95 + Math.random() * 0.1;
       this.fxAudio.volume = volume;
       this.fxAudio.muted = this.muted;
       await this.fxAudio.play();
