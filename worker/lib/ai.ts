@@ -450,20 +450,20 @@ function buildDeterministicTurnFallback(
   if (turnNumber === 1) {
     if (intake.visaType === 'f1') {
       return {
-        officer_reply: 'Good morning. Passport and I-20. Why this specific university, and who pays the tuition?',
+        officer_reply: 'Next. Passport and I-20. Why this specific university, and who pays the tuition?',
         internal_risk_note: 'Baseline F-1 school and funding check',
         end_interview: false,
       };
     }
     if (intake.visaType === 'j1') {
       return {
-        officer_reply: 'Good morning. Passport and DS-2019. What exact program are you attending and who funds it?',
+        officer_reply: 'Next. Passport and DS-2019. What exact program are you attending and who funds it?',
         internal_risk_note: 'Baseline J-1 program and sponsor check',
         end_interview: false,
       };
     }
     return {
-      officer_reply: 'Good morning. Passport. What is the exact purpose of your trip, and how long will you stay?',
+      officer_reply: 'Next. Passport. What is the exact purpose of your trip, and how long will you stay?',
       internal_risk_note: 'Baseline B1/B2 trip purpose check',
       end_interview: false,
     };

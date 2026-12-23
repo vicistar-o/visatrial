@@ -1,6 +1,8 @@
 export const MAX_AUDIO_BYTES = 1024 * 1024;
 export const MAX_TTS_CHARS = 600;
 
+export type TtsOfficerMode = 'standard' | 'strict' | 'hostile_trap';
+
 interface DeepgramListenResponse {
   results?: {
     channels?: Array<{
@@ -9,6 +11,20 @@ interface DeepgramListenResponse {
       }>;
     }>;
   };
+}
+
+/**
+ * Formats text specifically for natural Deepgram Flux TTS pronunciation
+ * while keeping on-screen captions normal (e.g. "214(b)" -> "two fourteen B").
+ * Does NOT use inline `pronounce` overrides so it stays safely compatible with `speed` and `pause`.
+ */
+export function formatForTts(text: string): string {
+  return text
+    .replace(/214\s*\(?b\)?/gi, 'two fourteen B')
+    .replace(/\bI-20\b/gi, 'I twenty')
+    .replace(/\s*—\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function truncateForTts(text: string, maxChars: number): string {
@@ -53,7 +69,6 @@ function detectAudioContentType(audioBuffer: ArrayBuffer, mimeType: string): str
   }
 
   const header = new Uint8Array(audioBuffer, 0, Math.min(12, audioBuffer.byteLength));
-  // MP4 / M4A container ('ftyp' at bytes 4..7)
   if (
     header.length >= 8 &&
     header[4] === 0x66 &&
@@ -63,7 +78,6 @@ function detectAudioContentType(audioBuffer: ArrayBuffer, mimeType: string): str
   ) {
     return 'audio/mp4';
   }
-  // WebM / EBML container (0x1A 0x45 0xDF 0xA3)
   if (
     header.length >= 4 &&
     header[0] === 0x1a &&
@@ -73,7 +87,6 @@ function detectAudioContentType(audioBuffer: ArrayBuffer, mimeType: string): str
   ) {
     return 'audio/webm';
   }
-  // Ogg container ('OggS')
   if (
     header.length >= 4 &&
     header[0] === 0x4f &&
@@ -132,7 +145,25 @@ export async function transcribeAudio(
   return transcript.trim();
 }
 
-async function requestDeepgramSpeak(
+async function requestDeepgramFluxSpeak(
+  model: string,
+  speed: number,
+  text: string,
+  apiKey: string
+): Promise<Response> {
+  const url = `https://api.deepgram.com/v2/speak?model=${encodeURIComponent(model)}&speed=${speed.toFixed(2)}&encoding=mp3`;
+  return fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Token ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(12000),
+  });
+}
+
+async function requestDeepgramV1Speak(
   model: string,
   text: string,
   apiKey: string
@@ -151,23 +182,32 @@ async function requestDeepgramSpeak(
 
 export async function synthesizeOfficerSpeech(
   text: string,
-  apiKey: string
+  apiKey: string,
+  options?: { officerMode?: TtsOfficerMode; speed?: number }
 ): Promise<string | null> {
   if (!apiKey || !text.trim()) return null;
 
-  const boundedText = truncateForTts(text, MAX_TTS_CHARS);
+  const spokenText = formatForTts(truncateForTts(text, MAX_TTS_CHARS));
+  const mode = options?.officerMode ?? 'standard';
+  const model = mode === 'hostile_trap' ? 'flux-donovan-en' : 'flux-cliff-en';
+  const speed = options?.speed ?? (mode === 'hostile_trap' ? 1.0 : 0.95);
 
   try {
-    let response = await requestDeepgramSpeak('aura-2-orion-en', boundedText, apiKey);
+    let response = await requestDeepgramFluxSpeak(model, speed, spokenText, apiKey);
 
     if (response.status === 400 || response.status === 404) {
-      response = await requestDeepgramSpeak('aura-orion-en', boundedText, apiKey);
+      response = await requestDeepgramFluxSpeak('flux-cliff-en', 0.95, spokenText, apiKey);
+    }
+
+    if (response.status === 400 || response.status === 404) {
+      response = await requestDeepgramV1Speak('aura-2-orion-en', spokenText, apiKey);
     }
 
     if (!response.ok) {
       console.error(
         JSON.stringify({
           event: 'deepgram_tts_error',
+          model,
           status: response.status,
         })
       );
@@ -182,6 +222,7 @@ export async function synthesizeOfficerSpeech(
     console.error(
       JSON.stringify({
         event: 'deepgram_tts_exception',
+        model,
         message: err instanceof Error ? err.message : 'unknown error',
       })
     );

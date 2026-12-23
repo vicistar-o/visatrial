@@ -799,10 +799,56 @@ export class EmbassyAudioPlayer {
       audio.preload = 'auto';
       this.activeAudio = audio;
 
+      // Subtle embassy intercom glass filter (~280Hz highpass + ~3800Hz lowpass)
+      // applied consistently to both free Q1-Q3 MP3s and live paid Flux TTS audio.
+      let filterSource: MediaElementAudioSourceNode | null = null;
+      let highpass: BiquadFilterNode | null = null;
+      let lowpass: BiquadFilterNode | null = null;
+      let gain: GainNode | null = null;
+      try {
+        const Ctor = getAudioContextConstructor();
+        if (Ctor) {
+          if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+            sharedAudioContext = new Ctor();
+          }
+          if (sharedAudioContext.state === 'running') {
+            filterSource = sharedAudioContext.createMediaElementSource(audio);
+            highpass = sharedAudioContext.createBiquadFilter();
+            highpass.type = 'highpass';
+            highpass.frequency.value = 280;
+            highpass.Q.value = 0.7;
+
+            lowpass = sharedAudioContext.createBiquadFilter();
+            lowpass.type = 'lowpass';
+            lowpass.frequency.value = 3800;
+            lowpass.Q.value = 0.7;
+
+            gain = sharedAudioContext.createGain();
+            gain.gain.value = 1.08;
+
+            filterSource.connect(highpass);
+            highpass.connect(lowpass);
+            lowpass.connect(gain);
+            gain.connect(sharedAudioContext.destination);
+          }
+        }
+      } catch {
+        // Fallback silently to unfiltered HTMLAudioElement playback
+        filterSource = null;
+      }
+
       let settled = false;
       const cleanup = (): void => {
         if (this.activeAudio === audio) {
           this.activeAudio = null;
+        }
+        try {
+          filterSource?.disconnect();
+          highpass?.disconnect();
+          lowpass?.disconnect();
+          gain?.disconnect();
+        } catch {
+          // ignore disconnect errors
         }
       };
 

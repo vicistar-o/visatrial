@@ -38,6 +38,8 @@ export type FreeAudioClipId =
   | 'cut_silent'
   | 'cut_ramble'
   | 'cut_hesitate'
+  | 'cut_quiet'
+  | 'cut_trigger'
   | 'cut_rehearsed';
 
 export interface IntakeProfile {
@@ -87,7 +89,7 @@ export interface FreezeDiagnosis {
 }
 
 export interface CutOffDecision {
-  clipId: 'cut_silent' | 'cut_ramble' | 'cut_hesitate' | 'cut_rehearsed';
+  clipId: 'cut_silent' | 'cut_ramble' | 'cut_hesitate' | 'cut_quiet' | 'cut_trigger' | 'cut_rehearsed';
   text: string;
   needsRetry: boolean;
   reason: string;

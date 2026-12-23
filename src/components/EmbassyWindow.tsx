@@ -344,8 +344,9 @@ export function EmbassyWindow({
         return;
       }
 
-      // Q3 done: run cut-off decision, play keyboard FX + cut-off clip, then freeze Window #4!
-      const decision = selectCutOffClip(turnResult);
+      // Q3 done: run cut-off decision (aligned with Q2/Q3 diagnosis), play keyboard FX + cut-off clip, then freeze!
+      const q2Turn = updated.find((t) => t.turnNumber === 2);
+      const decision = selectCutOffClip(turnResult, q2Turn);
       if (decision.needsRetry) {
         setRetryNotice(decision.text);
         if (turnResult.inputMode === 'voice') {

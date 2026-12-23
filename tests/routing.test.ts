@@ -70,10 +70,12 @@ describe('OFFICER_AUDIO_CLIPS integrity', () => {
     'cut_silent',
     'cut_ramble',
     'cut_hesitate',
+    'cut_quiet',
+    'cut_trigger',
     'cut_rehearsed',
   ];
 
-  it('defines all 16 officer MP3 clips with non-empty text and existing audio files > 3KB', () => {
+  it('defines all 18 officer MP3 clips with non-empty text and existing audio files > 3KB', () => {
     expect(Object.keys(OFFICER_AUDIO_CLIPS).sort()).toEqual([...expectedIds].sort());
 
     for (const id of expectedIds) {
@@ -274,11 +276,25 @@ describe('isSilentOrTroll & selectCutOffClip', () => {
     expect(decision.reason).toContain('2.6s');
   });
 
-  it('does not flag hesitation at exact 2.5s boundary without danger words', () => {
+  it('routes quiet/low-volume and brief answers to cut_quiet', () => {
+    const quiet = selectCutOffClip(
+      makeTurn({
+        inputMode: 'voice',
+        hesitationSeconds: 0.9,
+        speakingDurationSeconds: 8,
+        avgRms: 0.03,
+        peakRms: 0.07,
+      })
+    );
+    expect(quiet.clipId).toBe('cut_quiet');
+    expect(quiet.needsRetry).toBe(false);
+  });
+
+  it('does not flag hesitation at exact 1.8s boundary without danger words', () => {
     const decision = selectCutOffClip(
       makeTurn({
         speakingDurationSeconds: 12,
-        hesitationSeconds: 2.5,
+        hesitationSeconds: 1.8,
         dangerWordsFound: [],
       })
     );
@@ -286,7 +302,7 @@ describe('isSilentOrTroll & selectCutOffClip', () => {
     expect(decision.needsRetry).toBe(false);
   });
 
-  it('routes each core danger word to cut_hesitate', () => {
+  it('routes each core danger word to cut_trigger', () => {
     for (const word of ['stay', 'work', 'boyfriend', 'girlfriend', 'better life', 'maybe', 'uncle']) {
       const analysis = analyzeTranscriptText(`I will visit my ${word} after graduation in May.`);
       expect(analysis.dangerWordsFound, `Expected danger word "${word}"`).toContain(word);
@@ -300,7 +316,7 @@ describe('isSilentOrTroll & selectCutOffClip', () => {
           fillerCount: analysis.fillerCount,
         })
       );
-      expect(decision.clipId).toBe('cut_hesitate');
+      expect(decision.clipId).toBe('cut_trigger');
       expect(decision.needsRetry).toBe(false);
     }
   });

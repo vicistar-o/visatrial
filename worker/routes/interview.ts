@@ -203,7 +203,7 @@ interviewRoutes.post('/resume-q4', async (c) => {
       officerText: existingQ4.text,
       officerAudioBase64:
         inputMode !== 'silent' && c.env.DEEPGRAM_API_KEY
-          ? await synthesizeOfficerSpeech(existingQ4.text, c.env.DEEPGRAM_API_KEY)
+          ? await synthesizeOfficerSpeech(existingQ4.text, c.env.DEEPGRAM_API_KEY, { officerMode })
           : null,
       endInterview: false,
       internalRiskNote: existingQ4.internalRiskNote,
@@ -266,7 +266,7 @@ interviewRoutes.post('/resume-q4', async (c) => {
 
   const officerAudioBase64 =
     inputMode !== 'silent' && c.env.DEEPGRAM_API_KEY
-      ? await synthesizeOfficerSpeech(next.officer_reply, c.env.DEEPGRAM_API_KEY)
+      ? await synthesizeOfficerSpeech(next.officer_reply, c.env.DEEPGRAM_API_KEY, { officerMode })
       : null;
 
   return c.json({
@@ -362,7 +362,7 @@ interviewRoutes.post('/start-full', async (c) => {
 
     const officerAudioBase64 =
       inputMode !== 'silent' && c.env.DEEPGRAM_API_KEY
-        ? await synthesizeOfficerSpeech(firstTurn.officer_reply, c.env.DEEPGRAM_API_KEY)
+        ? await synthesizeOfficerSpeech(firstTurn.officer_reply, c.env.DEEPGRAM_API_KEY, { officerMode })
         : null;
 
     const updatedUser = await c.env.DB.prepare(
@@ -585,7 +585,7 @@ interviewRoutes.post('/turn', async (c) => {
 
   const officerAudioBase64 =
     inputMode !== 'silent' && c.env.DEEPGRAM_API_KEY
-      ? await synthesizeOfficerSpeech(next.officer_reply, c.env.DEEPGRAM_API_KEY)
+      ? await synthesizeOfficerSpeech(next.officer_reply, c.env.DEEPGRAM_API_KEY, { officerMode })
       : null;
 
   return c.json({

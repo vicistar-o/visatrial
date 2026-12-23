@@ -12,19 +12,19 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   q1_f1: {
     id: 'q1_f1',
     src: '/audio/q1_f1.mp3',
-    text: 'Good morning. Passport and I-20. Why are you going to the US, and why this specific school?',
+    text: 'Next. Passport and I-20. Why are you going to the US, and why this specific school?',
     shortLabel: 'Opening • Purpose & School',
   },
   q1_b1b2: {
     id: 'q1_b1b2',
     src: '/audio/q1_b1b2.mp3',
-    text: "Good morning. Passport. What's the exact purpose of your trip, and how long are you staying?",
+    text: "Next. Passport. What's the exact purpose of your trip, and how long are you staying?",
     shortLabel: 'Opening • Trip Purpose',
   },
   q1_j1: {
     id: 'q1_j1',
     src: '/audio/q1_j1.mp3',
-    text: 'Good morning. Passport. What exact program are you going for, and who is sponsoring it?',
+    text: 'Next. Passport. What exact program are you going for, and who is sponsoring it?',
     shortLabel: 'Opening • Exchange Program',
   },
   q2_refusal: {
@@ -36,7 +36,7 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   q2_relative: {
     id: 'q2_relative',
     src: '/audio/q2_relative.mp3',
-    text: 'Why is a relative or friend paying thousands of dollars for your trip instead of you paying yourself?',
+    text: 'Why is a relative or friend paying thousands of dollars for this instead of you paying yourself?',
     shortLabel: 'Funding • Third-Party Sponsor',
   },
   q2_parents: {
@@ -48,7 +48,7 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   q2_self: {
     id: 'q2_self',
     src: '/audio/q2_self.mp3',
-    text: "You're paying yourself. What do you do, how much do you earn a month, and why spend that much on one trip?",
+    text: "You're paying yourself. What do you do, how much do you earn a month, and why spend that much on this?",
     shortLabel: 'Funding • Self-Funded',
   },
   q2_org: {
@@ -90,19 +90,31 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   cut_ramble: {
     id: 'cut_ramble',
     src: '/audio/cut_ramble.mp3',
-    text: "Stop. That's way too long—real interviews last two minutes, not ten. Your file is already flagged under 214(b). Before I hand you a refusal slip, I have 3 direct follow-up questions.",
+    text: "Stop. That's way too long. Real interviews last two minutes, not ten. Your file is already flagged under 214(b). Before I decide your file, I have 3 follow-up questions.",
     shortLabel: 'Cutoff • Answer Too Long',
   },
   cut_hesitate: {
     id: 'cut_hesitate',
     src: '/audio/cut_hesitate.mp3',
-    text: 'Hold on. You hesitated when I pressed you—and that answer just triggered a 214(b) red flag. Before I decide your file, I have 3 follow-up questions.',
+    text: 'Hold on. You hesitated when I pressed you, and that raised a 214(b) red flag. Before I decide your file, I have 3 follow-up questions.',
     shortLabel: 'Cutoff • Hesitation Flag',
+  },
+  cut_quiet: {
+    id: 'cut_quiet',
+    src: '/audio/cut_quiet.mp3',
+    text: 'Hold on. You sound unsure and quiet. Officers read low energy as nervousness. Before I decide your file, I have 3 follow-up questions.',
+    shortLabel: 'Cutoff • Low Confidence / Brief',
+  },
+  cut_trigger: {
+    id: 'cut_trigger',
+    src: '/audio/cut_trigger.mp3',
+    text: 'Hold on. Stop right there. What you just said raised a 214(b) red flag. Before I decide your file, I have 3 follow-up questions.',
+    shortLabel: 'Cutoff • 214(b) Trigger Phrase',
   },
   cut_rehearsed: {
     id: 'cut_rehearsed',
     src: '/audio/cut_rehearsed.mp3',
-    text: 'Stop right there. That sounds memorized—like a YouTube script. Officers refuse rehearsed answers every day. Before I decide your file, I have 3 unscripted follow-up questions.',
+    text: 'Stop right there. That sounds memorized, like a rehearsed script. Officers refuse rehearsed answers every day. Before I decide your file, I have 3 unscripted follow-up questions.',
     shortLabel: 'Cutoff • Rehearsed Signal',
   },
 };
@@ -277,7 +289,7 @@ export function selectQ3Clip(intake: IntakeProfile): AudioClipSpec {
   return OFFICER_AUDIO_CLIPS.q3_strong;
 }
 
-export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
+export function selectCutOffClip(turn: FreeTurnResult, q2Turn?: FreeTurnResult): CutOffDecision {
   if (
     isSilentOrTroll({
       inputMode: turn.inputMode,
@@ -291,7 +303,7 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
       clipId: 'cut_silent',
       text: clip.text,
       needsRetry: true,
-      reason: 'Insufficient response detected — freezing or answering under 4 words triggers an immediate refusal.',
+      reason: 'Insufficient response detected. Freezing or answering under 4 words triggers an immediate refusal.',
     };
   }
 
@@ -305,29 +317,23 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     };
   }
 
-  const hasLowVoiceEnergy =
-    turn.inputMode === 'voice' &&
-    typeof turn.avgRms === 'number' &&
-    turn.avgRms > 0 &&
-    turn.avgRms < 0.055 &&
-    (turn.peakRms ?? 0) < 0.12;
-  const hasMidPauses = turn.inputMode === 'voice' && (turn.midPauseCount ?? 0) >= 2;
-
-  if (turn.hesitationSeconds > 2.5 || turn.dangerWordsFound.length > 0 || hasLowVoiceEnergy || hasMidPauses) {
+  // Keep spoken cut-off clip strictly aligned with Freeze Card Box 1 diagnosis
+  const diag = diagnoseFreezeTurn(q2Turn, turn);
+  if (diag.statLabel === 'Low volume' || diag.statLabel === 'Too brief') {
+    const clip = OFFICER_AUDIO_CLIPS.cut_quiet;
+    return { clipId: 'cut_quiet', text: clip.text, needsRetry: false, reason: diag.message };
+  }
+  if (diag.statLabel.startsWith('Paused ') || diag.statLabel.endsWith('pauses')) {
     const clip = OFFICER_AUDIO_CLIPS.cut_hesitate;
-    const reason = hasLowVoiceEnergy
-      ? 'Your voice came through quiet and flat. Officers read low energy as nervousness.'
-      : turn.hesitationSeconds > 2.5
-        ? `You froze for ${turn.hesitationSeconds.toFixed(1)}s before starting. Silence makes officers doubt your story.`
-        : hasMidPauses
-          ? 'You lost rhythm and paused mid-answer. Hesitation invites harder follow-ups.'
-          : `Mentioning "${turn.dangerWordsFound[0]}" raises immediate 214(b) immigrant-intent suspicion.`;
-    return {
-      clipId: 'cut_hesitate',
-      text: clip.text,
-      needsRetry: false,
-      reason,
-    };
+    return { clipId: 'cut_hesitate', text: clip.text, needsRetry: false, reason: diag.message };
+  }
+  if (diag.statLabel === 'Too long') {
+    const clip = OFFICER_AUDIO_CLIPS.cut_ramble;
+    return { clipId: 'cut_ramble', text: clip.text, needsRetry: false, reason: diag.message };
+  }
+  if (diag.statLabel.startsWith('"')) {
+    const clip = OFFICER_AUDIO_CLIPS.cut_trigger;
+    return { clipId: 'cut_trigger', text: clip.text, needsRetry: false, reason: diag.message };
   }
 
   const clip = OFFICER_AUDIO_CLIPS.cut_rehearsed;
@@ -335,7 +341,7 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     clipId: 'cut_rehearsed',
     text: clip.text,
     needsRetry: false,
-    reason: 'You jumped in fast with zero pause. Officers often read instant answers as memorized.',
+    reason: diag.message,
   };
 }
 
