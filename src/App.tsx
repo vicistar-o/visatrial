@@ -9,13 +9,20 @@ import type {
   IntakeProfile,
   VerdictReport,
 } from './types/visatrial';
-import { fetchGeoPricing, fetchInterviewSession, resumeQ4, verifyMagicLink } from './lib/api';
+import {
+  fetchGeoPricing,
+  fetchInterviewSession,
+  resumeQ4,
+  verifyMagicLink,
+  verifyPayment,
+} from './lib/api';
 import { EmbassyAudioPlayer } from './lib/audioRecorder';
 import { decodeIntakeFromUrl, type InAppBrowserInfo } from './lib/inAppBrowser';
 import {
   captureRefCodeFromUrl,
   clearActiveSession,
   loadActiveSessionId,
+  loadFreeTranscripts,
   loadIntake,
   loadUserEmail,
   ramAudioStore,
@@ -97,6 +104,74 @@ export function App() {
     }
 
     const params = new URLSearchParams(window.location.search);
+    const paymentRef = params.get('payment_ref') || params.get('reference');
+    if (paymentRef) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('payment_ref');
+      cleanUrl.searchParams.delete('reference');
+      cleanUrl.searchParams.delete('plan');
+      window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+
+      setResumingQ4(true);
+      setResumeError(null);
+      setScreen('window_free');
+
+      verifyPayment(paymentRef)
+        .then(async (res) => {
+          if (!res.verified) {
+            setScreen('dashboard');
+            return;
+          }
+          const verifiedEmail = res.user.email || loadUserEmail() || '';
+          if (verifiedEmail) {
+            saveUserEmail(verifiedEmail);
+            setEmail(verifiedEmail);
+          }
+
+          if (res.plan === 'step2_full_training') {
+            setScreen('dashboard');
+            return;
+          }
+
+          const savedIntake = loadIntake();
+          const savedFreeTurns = loadFreeTranscripts();
+          setActiveSessionId(res.sessionId);
+          saveActiveSessionId(res.sessionId);
+
+          if (savedIntake) {
+            setIntake(savedIntake);
+            setFreeTurns(savedFreeTurns);
+            const resumed = await resumeQ4({
+              sessionId: res.sessionId,
+              email: verifiedEmail,
+              inputMode: 'silent',
+              intake: savedIntake,
+              q1ToQ3Transcripts: savedFreeTurns,
+            });
+            setPaidState({
+              sessionId: resumed.sessionId,
+              email: verifiedEmail,
+              turn: resumed.turn,
+              officerText: resumed.officerText,
+              officerAudioBase64: resumed.officerAudioBase64,
+              officerMode: 'standard',
+            });
+            setInputMode('silent');
+            setIsFirstTrial(true);
+            setScreen('window_paid');
+          } else {
+            setScreen('dashboard');
+          }
+        })
+        .catch(() => {
+          setScreen('dashboard');
+        })
+        .finally(() => {
+          setResumingQ4(false);
+        });
+      return;
+    }
+
     const magicEmail = params.get('email');
     const magicToken = params.get('token');
     if (magicEmail && magicToken) {

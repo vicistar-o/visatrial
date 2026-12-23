@@ -54,6 +54,7 @@ export type RuntimeEnv = Omit<Env, 'PAYMENT_MODE' | 'DEEPGRAM_API_KEY'> & {
   DEEPGRAM_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
+  KORAPAY_SECRET_KEY?: string;
   PAYSTACK_SECRET_KEY?: string;
   PAYSTACK_PUBLIC_KEY?: string;
   POLAR_ACCESS_TOKEN?: string;

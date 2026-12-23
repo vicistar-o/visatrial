@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import {
   generateId,
   generateReferralCode,
+  hmacSha256Hex,
   hmacSha512Hex,
   timingSafeEqual,
 } from '../lib/crypto';
@@ -66,6 +67,38 @@ interface PaystackWebhookPayload {
     status?: string;
     amount?: number;
     currency?: string;
+  };
+}
+
+interface KorapayInitResponse {
+  status?: boolean;
+  message?: string;
+  data?: {
+    reference?: string;
+    checkout_url?: string;
+  };
+}
+
+interface KorapayVerifyResponse {
+  status?: boolean;
+  message?: string;
+  data?: {
+    reference?: string;
+    status?: string;
+    amount?: number;
+    amount_paid?: number;
+    currency?: string;
+  };
+}
+
+interface KorapayWebhookPayload {
+  event?: string;
+  data?: {
+    reference?: string;
+    status?: string;
+    amount?: number;
+    currency?: string;
+    [key: string]: unknown;
   };
 }
 
@@ -365,9 +398,73 @@ paymentRoutes.post('/init', async (c) => {
       .run();
   }
 
-  const usePaystack = Boolean(c.env.PAYSTACK_SECRET_KEY && currency === 'NGN');
-  const provider: 'paystack' | 'sandbox' = usePaystack ? 'paystack' : 'sandbox';
+  const useKorapay = Boolean(c.env.KORAPAY_SECRET_KEY);
+  const usePaystack = !useKorapay && Boolean(c.env.PAYSTACK_SECRET_KEY && currency === 'NGN');
+  const provider: 'korapay' | 'paystack' | 'sandbox' = useKorapay
+    ? 'korapay'
+    : usePaystack
+      ? 'paystack'
+      : 'sandbox';
   const reference = `vt_${plan === 'step1_continue' ? 's1' : 's2'}_${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`;
+
+  let checkoutUrl: string | null = null;
+  if (provider === 'korapay' && c.env.KORAPAY_SECRET_KEY) {
+    const requestOrigin = new URL(c.req.url).origin;
+    const redirectUrl = `${requestOrigin}/?payment_ref=${encodeURIComponent(reference)}&plan=${encodeURIComponent(plan)}`;
+    const notificationUrl = `${requestOrigin}/api/payments/webhooks/korapay`;
+    const customerName = email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Applicant';
+
+    const koraRes = await fetch('https://api.korapay.com/merchant/api/v1/charges/initialize', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${c.env.KORAPAY_SECRET_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: price.major,
+        currency,
+        reference,
+        redirect_url: redirectUrl,
+        notification_url: notificationUrl,
+        narration:
+          plan === 'step2_full_training'
+            ? 'VisaTrial Full Embassy Training (8 Trials)'
+            : 'VisaTrial Window #4 Follow-Up & Debrief',
+        customer: {
+          name: customerName,
+          email,
+        },
+        metadata: {
+          sessionId,
+          plan,
+          email,
+        },
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const koraBody = (await koraRes.json().catch(() => ({}))) as KorapayInitResponse;
+    if (!koraRes.ok || !koraBody.status || !koraBody.data?.checkout_url) {
+      console.error(
+        JSON.stringify({
+          event: 'korapay_init_failed',
+          status: koraRes.status,
+          message: koraBody.message ?? 'Missing checkout_url',
+          currency,
+          plan,
+        })
+      );
+      return c.json(
+        {
+          error:
+            koraBody.message ||
+            'Unable to initialize Korapay checkout right now. Please try again.',
+        },
+        502
+      );
+    }
+    checkoutUrl = koraBody.data.checkout_url;
+  }
 
   await c.env.DB.prepare(
     `INSERT INTO payments
@@ -397,8 +494,49 @@ paymentRoutes.post('/init', async (c) => {
     currency,
     plan,
     sessionId,
+    checkoutUrl,
     paystackPublicKey: provider === 'paystack' ? c.env.PAYSTACK_PUBLIC_KEY || null : null,
   });
+});
+
+paymentRoutes.post('/webhooks/korapay', async (c) => {
+  const secretKey = c.env.KORAPAY_SECRET_KEY;
+  if (!secretKey) {
+    return c.json({ error: 'Korapay webhook secret is not configured' }, 503);
+  }
+
+  const signature = c.req.header('x-korapay-signature') || '';
+  if (!signature) {
+    return c.json({ error: 'Missing Korapay signature' }, 401);
+  }
+
+  const rawBody = await c.req.text();
+  let payload: KorapayWebhookPayload;
+  try {
+    payload = JSON.parse(rawBody) as KorapayWebhookPayload;
+  } catch {
+    return c.json({ error: 'Invalid JSON payload' }, 400);
+  }
+
+  if (!payload.data || typeof payload.data !== 'object') {
+    return c.json({ error: 'Missing data object' }, 400);
+  }
+
+  const expectedSig = await hmacSha256Hex(secretKey, JSON.stringify(payload.data));
+  if (!timingSafeEqual(expectedSig, signature.trim().toLowerCase())) {
+    return c.json({ error: 'Invalid Korapay signature' }, 401);
+  }
+
+  if (
+    payload.event === 'charge.success' &&
+    payload.data.status === 'success' &&
+    typeof payload.data.reference === 'string' &&
+    payload.data.reference.trim().length > 0
+  ) {
+    await grantPaymentIdempotently(c.env.DB, payload.data.reference.trim(), payload);
+  }
+
+  return c.json({ received: true });
 });
 
 paymentRoutes.post('/webhooks/paystack', async (c) => {
@@ -476,7 +614,45 @@ paymentRoutes.post('/verify', async (c) => {
 
   let verificationPayload: unknown = { mode: 'sandbox', verifiedAt: new Date().toISOString() };
 
-  if (payment.provider === 'paystack') {
+  if (payment.provider === 'korapay') {
+    if (!c.env.KORAPAY_SECRET_KEY) {
+      return c.json({ error: 'Korapay secret key is not configured for verification.' }, 503);
+    }
+
+    const verifyRes = await fetch(
+      `https://api.korapay.com/merchant/api/v1/charges/${encodeURIComponent(reference)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${c.env.KORAPAY_SECRET_KEY}`,
+        },
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+
+    if (!verifyRes.ok) {
+      return c.json({ error: 'Unable to verify payment with Korapay right now.' }, 502);
+    }
+
+    const data = (await verifyRes.json()) as KorapayVerifyResponse;
+    const paidAmountMajor =
+      typeof data.data?.amount_paid === 'number'
+        ? data.data.amount_paid
+        : typeof data.data?.amount === 'number'
+          ? data.data.amount
+          : undefined;
+    const expectedMajor = payment.amount / 100;
+
+    if (
+      !data.status ||
+      data.data?.status !== 'success' ||
+      (typeof paidAmountMajor === 'number' && paidAmountMajor < expectedMajor) ||
+      (data.data.currency && data.data.currency.toUpperCase() !== payment.currency.toUpperCase())
+    ) {
+      return c.json({ verified: false, error: 'Payment has not been completed yet.' }, 402);
+    }
+
+    verificationPayload = data;
+  } else if (payment.provider === 'paystack') {
     if (!c.env.PAYSTACK_SECRET_KEY) {
       return c.json({ error: 'Paystack secret key is not configured for verification.' }, 503);
     }
@@ -505,7 +681,7 @@ paymentRoutes.post('/verify', async (c) => {
     }
 
     verificationPayload = data;
-  } else if (c.env.PAYSTACK_SECRET_KEY) {
+  } else if (c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY) {
     // Reject sandbox shortcut when live gateway keys are configured in production.
     return c.json({ error: 'Sandbox verification is disabled in live mode.' }, 403);
   }

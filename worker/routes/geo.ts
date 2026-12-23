@@ -11,11 +11,12 @@ geoRoutes.get('/', (c) => {
   const country = (cfCountry || headerCountry || 'US').toUpperCase();
 
   const defaultCurrency = NGN_COUNTRIES.has(country) ? 'NGN' : 'USD';
-  const paymentMode = c.env.PAYSTACK_SECRET_KEY
-    ? 'live'
-    : c.env.PAYMENT_MODE === 'live'
+  const paymentMode =
+    c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY
       ? 'live'
-      : 'sandbox';
+      : c.env.PAYMENT_MODE === 'live'
+        ? 'live'
+        : 'sandbox';
 
   return c.json({
     country,

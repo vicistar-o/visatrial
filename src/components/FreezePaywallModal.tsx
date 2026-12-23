@@ -143,6 +143,11 @@ export function FreezePaywallModal({
 
       setPendingRef(init.reference);
 
+      if (init.provider === 'korapay' && init.checkoutUrl) {
+        window.location.href = init.checkoutUrl;
+        return;
+      }
+
       if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
         const handler = window.PaystackPop.setup({
           key: init.paystackPublicKey,

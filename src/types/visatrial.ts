@@ -130,13 +130,14 @@ export interface GeoPricing {
 
 export interface PaymentInitResponse {
   reference: string;
-  provider: 'paystack' | 'sandbox';
+  provider: 'korapay' | 'paystack' | 'sandbox';
   email: string;
   amount: number;
   amountMinor: number;
   currency: CurrencyCode;
   plan: PlanType;
   sessionId: string;
+  checkoutUrl?: string | null;
   paystackPublicKey: string | null;
 }
 

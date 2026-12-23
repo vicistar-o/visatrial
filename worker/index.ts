@@ -14,7 +14,7 @@ app.use(
   cors({
     origin: (origin) => origin || '*',
     allowMethods: ['GET', 'POST', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature', 'X-Korapay-Signature'],
     maxAge: 86400,
   })
 );
@@ -48,11 +48,12 @@ app.onError((err, c) => {
 });
 
 app.get('/api/health', (c) => {
-  const paymentMode = c.env.PAYSTACK_SECRET_KEY
-    ? 'live'
-    : c.env.PAYMENT_MODE === 'live'
+  const paymentMode =
+    c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY
       ? 'live'
-      : 'sandbox';
+      : c.env.PAYMENT_MODE === 'live'
+        ? 'live'
+        : 'sandbox';
 
   return c.json({
     ok: true,
