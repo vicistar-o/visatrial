@@ -69,9 +69,21 @@ export interface FreeTurnResult {
   speakingDurationSeconds: number;
   hasRealVoice: boolean;
   fillerCount: number;
+  fillersFound?: string[];
   dangerWordsFound: string[];
   wordCount: number;
   inputMode: InputMode;
+  avgRms?: number;
+  peakRms?: number;
+  midPauseCount?: number;
+}
+
+export interface FreezeDiagnosis {
+  turnNumber: 1 | 2 | 3;
+  headerLabel: string;
+  statLabel: string;
+  isAlert: boolean;
+  message: string;
 }
 
 export interface CutOffDecision {

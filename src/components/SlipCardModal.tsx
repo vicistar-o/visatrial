@@ -108,7 +108,7 @@ export function SlipCardModal({
       ) {
         await navigator.share({
           files: [file],
-          title: 'VisaTrial · Window #4 Verdict Slip',
+          title: 'VisaTrial · Embassy Verdict Slip',
           text: `Readiness Score: ${score}/100 (${statusLabel})`,
         });
       } else {
@@ -174,7 +174,7 @@ export function SlipCardModal({
           {verdictType === 'approved' && referralCode && (
             <a
               href={`https://wa.me/?text=${encodeURIComponent(
-                `I just scored ${score}/100 (Approved) on VisaTrial's US Embassy Window #4 simulator. Test yourself before your interview: https://visatrial.com/?ref=${referralCode}`,
+                `I just scored ${score}/100 (Approved) on VisaTrial's US embassy interview simulator. Test yourself before your interview: https://visatrial.com/?ref=${referralCode}`,
               )}`}
               target="_blank"
               rel="noopener noreferrer"

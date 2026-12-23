@@ -453,7 +453,6 @@ export function App() {
             <FreezePaywallModal
               intake={intake}
               freeTurns={freeTurns}
-              cutOff={cutOff}
               geo={geo}
               currency={currency}
               initialEmail={email}

@@ -8,6 +8,7 @@ import {
   OFFICER_AUDIO_CLIPS,
   REFUSAL_STATS_BY_REGION,
   analyzeTranscriptText,
+  diagnoseFreezeTurn,
   isSilentOrTroll,
   selectCutOffClip,
   selectQ1Clip,
@@ -319,8 +320,18 @@ describe('isSilentOrTroll & selectCutOffClip', () => {
 
 describe('analyzeTranscriptText', () => {
   it('returns zeros for empty or whitespace-only text', () => {
-    expect(analyzeTranscriptText('')).toEqual({ wordCount: 0, fillerCount: 0, dangerWordsFound: [] });
-    expect(analyzeTranscriptText('   \n\t  ')).toEqual({ wordCount: 0, fillerCount: 0, dangerWordsFound: [] });
+    expect(analyzeTranscriptText('')).toEqual({
+      wordCount: 0,
+      fillerCount: 0,
+      fillersFound: [],
+      dangerWordsFound: [],
+    });
+    expect(analyzeTranscriptText('   \n\t  ')).toEqual({
+      wordCount: 0,
+      fillerCount: 0,
+      fillersFound: [],
+      dangerWordsFound: [],
+    });
   });
 
   it('counts words, fillers, and multi-word danger phrases accurately with word boundaries', () => {
@@ -329,6 +340,7 @@ describe('analyzeTranscriptText', () => {
 
     expect(result.wordCount).toBe(19);
     expect(result.fillerCount).toBe(4); // um, uh, basically, you know
+    expect(result.fillersFound).toEqual(expect.arrayContaining(['um', 'uh', 'basically', 'you know']));
     expect(result.dangerWordsFound).toEqual(expect.arrayContaining(['uncle', 'maybe', 'better life', 'work']));
     expect(DANGER_WORDS).toContain('green card');
     expect(FILLER_WORDS).toContain('actually');
@@ -336,5 +348,167 @@ describe('analyzeTranscriptText', () => {
     // Word boundary check: "network" should not trigger "work", "saturday" should not trigger "stay"
     const clean = analyzeTranscriptText('I manage a network operations center and return on Saturday morning.');
     expect(clean.dangerWordsFound).toEqual([]);
+  });
+});
+
+describe('diagnoseFreezeTurn (honest 8-priority voice/text diagnosis)', () => {
+  it('1. flags low RMS volume first in voice mode instead of scripted/rehearsed', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 0.9,
+        avgRms: 0.032,
+        peakRms: 0.075,
+        midPauseCount: 3,
+        fillersFound: ['um'],
+        dangerWordsFound: ['work'],
+      }),
+      makeTurn({ turnNumber: 3, inputMode: 'voice', avgRms: 0.11, peakRms: 0.25 })
+    );
+    expect(d.statLabel).toBe('Low volume');
+    expect(d.message).toContain('quiet and flat');
+  });
+
+  it('2. flags initial pause >= 2.0s before mid-pauses or fillers', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 2.8,
+        avgRms: 0.1,
+        peakRms: 0.25,
+        midPauseCount: 2,
+        fillersFound: ['uh'],
+      }),
+      undefined
+    );
+    expect(d.statLabel).toBe('Paused 2.8s');
+    expect(d.message).toContain('froze for 2.8s');
+  });
+
+  it('3. flags >= 2 mid-answer silence gaps in voice mode', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 0.8,
+        avgRms: 0.1,
+        peakRms: 0.25,
+        midPauseCount: 2,
+        fillersFound: ['um'],
+      }),
+      undefined
+    );
+    expect(d.statLabel).toBe('2 pauses');
+    expect(d.message).toContain('lost rhythm');
+  });
+
+  it('4. flags filler words (um, uh, like, maybe, erm)', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'silent',
+        hesitationSeconds: 0.7,
+        transcript: 'I think um my uncle is paying.',
+        fillersFound: ['um'],
+        wordCount: 7,
+      }),
+      undefined
+    );
+    expect(d.statLabel).toBe('"um"');
+    expect(d.message).toContain('"um"');
+  });
+
+  it('5. flags too brief answers (< 3.5s voice or < 5 typed words)', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 0.7,
+        speakingDurationSeconds: 2.8,
+        avgRms: 0.1,
+        peakRms: 0.25,
+        fillersFound: [],
+        dangerWordsFound: [],
+      }),
+      undefined
+    );
+    expect(d.statLabel).toBe('Too brief');
+  });
+
+  it('6. flags rambling answers (> 22s voice or > 55 typed words)', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 0.7,
+        speakingDurationSeconds: 24,
+        avgRms: 0.1,
+        peakRms: 0.25,
+        fillersFound: [],
+        dangerWordsFound: [],
+      }),
+      undefined
+    );
+    expect(d.statLabel).toBe('Too long');
+  });
+
+  it('7. flags trigger phrase on Q3 with plain 214(b) wording', () => {
+    const d = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'silent',
+        hesitationSeconds: 0.8,
+        wordCount: 14,
+        fillersFound: [],
+        dangerWordsFound: [],
+      }),
+      makeTurn({
+        turnNumber: 3,
+        inputMode: 'silent',
+        hesitationSeconds: 0.9,
+        wordCount: 16,
+        fillersFound: [],
+        dangerWordsFound: ['work'],
+      })
+    );
+    expect(d.turnNumber).toBe(3);
+    expect(d.statLabel).toBe('"work"');
+    expect(d.message).toContain('Mentioning "work"');
+  });
+
+  it('8. only calls out memorized/instant when fast (< 1.4s), steady, and clean', () => {
+    const fast = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 1.1,
+        speakingDurationSeconds: 9,
+        avgRms: 0.11,
+        peakRms: 0.28,
+        midPauseCount: 0,
+        fillersFound: [],
+        dangerWordsFound: [],
+      }),
+      undefined
+    );
+    expect(fast.message).toContain('memorized');
+
+    const steady = diagnoseFreezeTurn(
+      makeTurn({
+        turnNumber: 2,
+        inputMode: 'voice',
+        hesitationSeconds: 1.6,
+        speakingDurationSeconds: 9,
+        avgRms: 0.11,
+        peakRms: 0.28,
+        midPauseCount: 0,
+        fillersFound: [],
+        dangerWordsFound: [],
+      }),
+      undefined
+    );
+    expect(steady.message).not.toContain('memorized');
   });
 });

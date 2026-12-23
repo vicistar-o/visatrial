@@ -35,7 +35,7 @@ const PALETTE: Record<
     glow: 'rgba(16, 185, 129, 0.20)',
     badgeBg: 'rgba(16, 185, 129, 0.12)',
     line1: 'APPROVED',
-    line2: 'WINDOW 4 PASS',
+    line2: 'INTERVIEW PASS',
   },
 };
 
@@ -342,7 +342,7 @@ export async function generateVerdictSlipPng(opts: VerdictSlipOptions): Promise<
 
   ctx.fillStyle = '#8E8E93';
   ctx.font = '600 28px Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('Practice Window #4 before you risk your visa fee.', width / 2, 1766);
+  ctx.fillText('Practice your embassy interview before you risk your fee.', width / 2, 1766);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

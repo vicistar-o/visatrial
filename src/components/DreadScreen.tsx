@@ -118,7 +118,7 @@ export function DreadScreen({
               phase === 'ready' ? 'text-[#F59E0B]' : 'text-[#A1A1AA]'
             }`}
           >
-            {phase === 'ready' ? 'READY AT WINDOW 4' : `${progress}%`}
+            {phase === 'ready' ? 'OFFICER READY' : `${progress}%`}
           </span>
         </div>
       </header>
@@ -201,7 +201,7 @@ export function DreadScreen({
                 className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
               >
                 <Volume2 className="h-4 w-4 shrink-0" />
-                <span>Step up to Window #4</span>
+                <span>Face the officer</span>
                 <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </button>
 

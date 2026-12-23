@@ -368,7 +368,7 @@ def run() -> None:
         save_shot(records, page, "01_landing.png", "Landing Page", "Entry & Intake", "Pure OLED hero, 2026 refusal-rate ticker with fade masks, live intercom preview card, and single-screen mobile fit.", full_page=True)
 
         # Intake Step 1
-        page.get_by_role("button", name="Step up to Window #4").click()
+        page.get_by_role("button", name="Face the officer").click()
         page.get_by_text("Which visa are you interviewing for?").wait_for()
         save_shot(records, page, "02_intake_1_visa_type.png", "Intake 1/6 — Visa Type", "Entry & Intake", "F-1 Student, B1/B2 Visitor/Business, J-1 Exchange with tactile OLED cards and class tags.")
 
@@ -407,7 +407,7 @@ def run() -> None:
         save_shot(records, page, "08_intake_6_stakes.png", "Intake 6/6 — Stakes", "Entry & Intake", "Visa-adapted stakes chips and biggest fear mirrored in the freeze modal.", full_page=True)
 
         # Dread Screen (scanning state)
-        page.get_by_role("button", name="Open my file & step to Window #4").click()
+        page.get_by_role("button", name="Open my file & face the officer").click()
         page.get_by_text("Scanning your profile...").wait_for()
         page.wait_for_timeout(1550)
         save_shot(records, page, "09_dread_scanning.png", "Dread Screen — Scanning", "Pre-Interview", "Animated 3-second case file review with explicit refusal rate and pulsing status dots.")
@@ -417,7 +417,7 @@ def run() -> None:
         save_shot(records, page, "10_dread_ready.png", "Dread Screen — Ready at Window 4", "Pre-Interview", "All 3 flags revealed, single-line audio-unlock CTA, and quiet silent typing option.")
 
         # Enter Window #4 Free — Voice Mode UI
-        page.get_by_role("button", name="Step up to Window #4").click()
+        page.get_by_role("button", name="Face the officer").click()
         page.get_by_text("WINDOW 4 · NOW SERVING").wait_for()
         save_shot(records, page, "11_window_free_q1_voice.png", "Window #4 — Free Q1 (Voice Mode)", "Window #4 Free Stage", "OLED frosted booth, live 7-bar acoustic intercom ring, subtitle caption, and clean voice controls.")
 
@@ -451,8 +451,8 @@ def run() -> None:
         save_shot(records, page, "17_freeze_paywall_lead_exit.png", "Freeze Paywall — Save Risk File Exit", "Conversion & Paywall", "Clean single inline email field expanded on demand.")
 
         # Open Focused Checkout Bottom Sheet + switch to NGN via subtle VPN link
-        page.get_by_role("button", name="Continue & fix my answers").click()
-        page.get_by_text("Resume Window #4 at Q4").wait_for()
+        page.get_by_role("button", name="Survive the embassy").click()
+        page.get_by_text("Resume your interview at Q4").wait_for()
         page.get_by_role("button", name="Using a VPN? Pay in NGN").click()
         page.get_by_text("₦4,900").wait_for()
         save_shot(records, page, "16_freeze_paywall_ngn.png", "Checkout Bottom Sheet (₦4,900 NGN)", "Conversion & Paywall", "Separate focused OLED Checkout Bottom Sheet with single email input and localized Naira checkout.")
@@ -479,7 +479,7 @@ def run() -> None:
             window.location.href = '/?p=' + b64;
         }""", SAMPLE_INTAKE)
         page_tt.get_by_text("File loaded. Officer is waiting.").wait_for(timeout=6000)
-        page_tt.get_by_role("button", name="Step up to Window #4").click()
+        page_tt.get_by_role("button", name="Face the officer").click()
         page_tt.get_by_text("TikTok blocked your mic.").wait_for(timeout=6000)
         save_shot(records, page_tt, "18_in_app_browser_gate.png", "In-App Browser / Mic Gate (TikTok)", "Pre-Interview", "Only triggers after getUserMedia fails; prioritizes Continue in Typing Mode with dynamic host detection.")
         ctx_tt.close()
@@ -539,8 +539,8 @@ def run() -> None:
             page_rc1.get_by_role("button", name="Answer officer").click()
             page_rc1.wait_for_timeout(350)
         page_rc1.get_by_text("The officer didn't buy that.").wait_for(timeout=6000)
-        page_rc1.get_by_role("button", name="Continue & fix my answers").click()
-        page_rc1.get_by_text("Resume Window #4 at Q4").wait_for()
+        page_rc1.get_by_role("button", name="Survive the embassy").click()
+        page_rc1.get_by_text("Resume your interview at Q4").wait_for()
         page_rc1.get_by_role("button", name="Pay $4.99 · Continue").click()
         page_rc1.get_by_text("uncle in Houston is sponsoring you").wait_for(timeout=6000)
         page_rc1.locator("textarea").fill("He is a pharmacist and pays my first year.")
@@ -577,8 +577,8 @@ def run() -> None:
             page_rc2.get_by_role("button", name="Answer officer").click()
             page_rc2.wait_for_timeout(350)
         page_rc2.get_by_text("The officer didn't buy that.").wait_for(timeout=6000)
-        page_rc2.get_by_role("button", name="Continue & fix my answers").click()
-        page_rc2.get_by_text("Resume Window #4 at Q4").wait_for()
+        page_rc2.get_by_role("button", name="Survive the embassy").click()
+        page_rc2.get_by_text("Resume your interview at Q4").wait_for()
         page_rc2.get_by_role("button", name="Pay $4.99 · Continue").click()
         page_rc2.get_by_text("uncle in Houston is sponsoring you").wait_for(timeout=6000)
         page_rc2.locator("textarea").fill("He is a licensed pharmacist earning $142,000 a year.")

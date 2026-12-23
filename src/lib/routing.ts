@@ -3,6 +3,7 @@ import type {
   CutOffDecision,
   FreeAudioClipId,
   FreeTurnResult,
+  FreezeDiagnosis,
   InputMode,
   IntakeProfile,
 } from '../types/visatrial';
@@ -190,11 +191,12 @@ function countPhraseMatches(normalizedText: string, phrase: string): number {
 export function analyzeTranscriptText(text: string): {
   wordCount: number;
   fillerCount: number;
+  fillersFound: string[];
   dangerWordsFound: string[];
 } {
   const trimmed = text.trim();
   if (!trimmed) {
-    return { wordCount: 0, fillerCount: 0, dangerWordsFound: [] };
+    return { wordCount: 0, fillerCount: 0, fillersFound: [], dangerWordsFound: [] };
   }
 
   const normalized = trimmed.toLowerCase();
@@ -202,8 +204,13 @@ export function analyzeTranscriptText(text: string): {
   const wordCount = words.length;
 
   let fillerCount = 0;
+  const fillersFound: string[] = [];
   for (const filler of FILLER_WORDS) {
-    fillerCount += countPhraseMatches(normalized, filler);
+    const hits = countPhraseMatches(normalized, filler);
+    if (hits > 0) {
+      fillerCount += hits;
+      fillersFound.push(filler);
+    }
   }
 
   const dangerWordsFound: string[] = [];
@@ -213,7 +220,7 @@ export function analyzeTranscriptText(text: string): {
     }
   }
 
-  return { wordCount, fillerCount, dangerWordsFound };
+  return { wordCount, fillerCount, fillersFound, dangerWordsFound };
 }
 
 export function isSilentOrTroll(input: {
@@ -298,12 +305,23 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     };
   }
 
-  if (turn.hesitationSeconds > 2.5 || turn.dangerWordsFound.length > 0) {
+  const hasLowVoiceEnergy =
+    turn.inputMode === 'voice' &&
+    typeof turn.avgRms === 'number' &&
+    turn.avgRms > 0 &&
+    turn.avgRms < 0.055 &&
+    (turn.peakRms ?? 0) < 0.12;
+  const hasMidPauses = turn.inputMode === 'voice' && (turn.midPauseCount ?? 0) >= 2;
+
+  if (turn.hesitationSeconds > 2.5 || turn.dangerWordsFound.length > 0 || hasLowVoiceEnergy || hasMidPauses) {
     const clip = OFFICER_AUDIO_CLIPS.cut_hesitate;
-    const reason =
-      turn.dangerWordsFound.length > 0
-        ? `Mentioning "${turn.dangerWordsFound[0]}" on Q3 raises immediate 214(b) immigrant-intent suspicion.`
-        : `Paused ${turn.hesitationSeconds.toFixed(1)}s before answering Q3 under pressure.`;
+    const reason = hasLowVoiceEnergy
+      ? 'Your voice came through quiet and flat. Officers read low energy as nervousness.'
+      : turn.hesitationSeconds > 2.5
+        ? `You froze for ${turn.hesitationSeconds.toFixed(1)}s before starting. Silence makes officers doubt your story.`
+        : hasMidPauses
+          ? 'You lost rhythm and paused mid-answer. Hesitation invites harder follow-ups.'
+          : `Mentioning "${turn.dangerWordsFound[0]}" raises immediate 214(b) immigrant-intent suspicion.`;
     return {
       clipId: 'cut_hesitate',
       text: clip.text,
@@ -317,6 +335,173 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     clipId: 'cut_rehearsed',
     text: clip.text,
     needsRetry: false,
-    reason: 'Answer sounded scripted. Officers immediately switch to unscripted follow-up traps.',
+    reason: 'You jumped in fast with zero pause. Officers often read instant answers as memorized.',
+  };
+}
+
+function getHeaderLabel(turn: FreeTurnResult): string {
+  return turn.inputMode === 'voice'
+    ? `Q${turn.turnNumber} · Your voice`
+    : `Q${turn.turnNumber} · Your answer`;
+}
+
+function getFirstFiller(turn: FreeTurnResult): string | null {
+  if (turn.fillersFound && turn.fillersFound.length > 0) {
+    return turn.fillersFound[0];
+  }
+  const analyzed = analyzeTranscriptText(turn.transcript);
+  if (analyzed.fillersFound.length > 0) {
+    return analyzed.fillersFound[0];
+  }
+  if (turn.dangerWordsFound.includes('maybe')) {
+    return 'maybe';
+  }
+  return null;
+}
+
+function isLowVolumeTurn(turn: FreeTurnResult): boolean {
+  return (
+    turn.inputMode === 'voice' &&
+    typeof turn.avgRms === 'number' &&
+    turn.avgRms > 0 &&
+    turn.avgRms < 0.055 &&
+    (turn.peakRms ?? 0) < 0.12
+  );
+}
+
+/**
+ * Honest, deterministic diagnosis shown once inside the Freeze Paywall proof box.
+ * Strictly follows acoustic + transcript priority order so mumblers, quiet talkers,
+ * pausers, filler users, and brief/long talkers are NEVER falsely accused of being "scripted".
+ */
+export function diagnoseFreezeTurn(
+  q2Turn: FreeTurnResult | undefined,
+  q3Turn: FreeTurnResult | undefined,
+): FreezeDiagnosis {
+  const candidates = [q2Turn, q3Turn].filter((t): t is FreeTurnResult => Boolean(t));
+  if (candidates.length === 0) {
+    return {
+      turnNumber: 2,
+      headerLabel: 'Q2 · Your answer',
+      statLabel: 'Flagged',
+      isAlert: true,
+      message: 'Your answers left room for doubt. Officers press harder when ties or funding sound unclear.',
+    };
+  }
+
+  // 1. Low RMS volume / quiet energy (Voice Mode)
+  const quietTurn = candidates.find(isLowVolumeTurn);
+  if (quietTurn) {
+    return {
+      turnNumber: quietTurn.turnNumber,
+      headerLabel: getHeaderLabel(quietTurn),
+      statLabel: 'Low volume',
+      isAlert: true,
+      message: 'Your voice came through quiet and flat. Officers read low energy as nervousness.',
+    };
+  }
+
+  // 2. Initial pause >= 2.0s
+  const slowTurn = candidates.find((t) => t.hesitationSeconds >= 2.0);
+  if (slowTurn) {
+    const secs = slowTurn.hesitationSeconds.toFixed(1);
+    return {
+      turnNumber: slowTurn.turnNumber,
+      headerLabel: getHeaderLabel(slowTurn),
+      statLabel: `Paused ${secs}s`,
+      isAlert: true,
+      message: `You froze for ${secs}s before starting. Silence makes officers doubt your story.`,
+    };
+  }
+
+  // 3. Mid-answer silence gaps (>= 2 gaps >= 0.9s, Voice Mode)
+  const gapTurn = candidates.find((t) => t.inputMode === 'voice' && (t.midPauseCount ?? 0) >= 2);
+  if (gapTurn) {
+    const count = gapTurn.midPauseCount ?? 2;
+    return {
+      turnNumber: gapTurn.turnNumber,
+      headerLabel: getHeaderLabel(gapTurn),
+      statLabel: `${count} pauses`,
+      isAlert: true,
+      message: 'You lost rhythm and paused mid-answer. Hesitation invites harder follow-ups.',
+    };
+  }
+
+  // 4. Filler words detected (um, uh, like, maybe, erm, ...)
+  for (const turn of candidates) {
+    const filler = getFirstFiller(turn);
+    if (filler) {
+      return {
+        turnNumber: turn.turnNumber,
+        headerLabel: getHeaderLabel(turn),
+        statLabel: `"${filler}"`,
+        isAlert: true,
+        message: `Saying "${filler}" crept in. Under pressure, it sounds unsure.`,
+      };
+    }
+  }
+
+  // 5. Answer too short (< 3.5s audio or < 5 typed words)
+  const shortTurn = candidates.find((t) =>
+    t.inputMode === 'voice' ? t.speakingDurationSeconds < 3.5 : t.wordCount < 5,
+  );
+  if (shortTurn) {
+    return {
+      turnNumber: shortTurn.turnNumber,
+      headerLabel: getHeaderLabel(shortTurn),
+      statLabel: 'Too brief',
+      isAlert: true,
+      message: 'Too brief. Quick, vague answers invite a fast refusal.',
+    };
+  }
+
+  // 6. Answer too long (> 22s audio or > 55 words)
+  const longTurn = candidates.find((t) =>
+    t.inputMode === 'voice' ? t.speakingDurationSeconds > 22 : t.wordCount > 55,
+  );
+  if (longTurn) {
+    return {
+      turnNumber: longTurn.turnNumber,
+      headerLabel: getHeaderLabel(longTurn),
+      statLabel: 'Too long',
+      isAlert: true,
+      message: 'You talked too long. Officers cut off rambling answers and tighten scrutiny.',
+    };
+  }
+
+  // 7. Trigger phrase detected (prefer Q3 over Q2 because Q3 is the return-tie trap)
+  const triggerCandidates = [q3Turn, q2Turn].filter((t): t is FreeTurnResult => Boolean(t));
+  for (const turn of triggerCandidates) {
+    const word = turn.dangerWordsFound.find((w) => w !== 'maybe');
+    if (word) {
+      return {
+        turnNumber: turn.turnNumber,
+        headerLabel: getHeaderLabel(turn),
+        statLabel: `"${word}"`,
+        isAlert: true,
+        message: `Mentioning "${word}" raises immediate 214(b) immigrant-intent suspicion.`,
+      };
+    }
+  }
+
+  // 8. Only if fast (< 1.4s), steady volume, normal length, and zero fillers/triggers
+  const primary = q2Turn ?? q3Turn ?? candidates[0];
+  const delay = primary.hesitationSeconds.toFixed(1);
+  if (primary.hesitationSeconds < 1.4) {
+    return {
+      turnNumber: primary.turnNumber,
+      headerLabel: getHeaderLabel(primary),
+      statLabel: `${delay}s start`,
+      isAlert: false,
+      message: 'You jumped in fast with zero pause. Officers often read instant answers as memorized.',
+    };
+  }
+
+  return {
+    turnNumber: primary.turnNumber,
+    headerLabel: getHeaderLabel(primary),
+    statLabel: `${delay}s start`,
+    isAlert: false,
+    message: 'Your delivery was steady, so officers pivot to harder follow-ups to test your story.',
   };
 }

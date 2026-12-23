@@ -26,7 +26,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
         'Officers see your prior refusal before you speak. Without clear proof of what changed, they default to refusing again.',
       severity: 'critical',
       dreadFlags: [
-        'Prior visa refusal visible on consular screen at Window #4',
+        'Prior visa refusal visible on the officer\'s screen',
         'File requires concrete changed circumstances since last interview',
         'Heightened scrutiny on consistency against prior DS-160 notes',
       ],

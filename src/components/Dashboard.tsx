@@ -343,7 +343,7 @@ export function Dashboard({
 
   const whatsappHref = referralUrl
     ? `https://wa.me/?text=${encodeURIComponent(
-        `Before your US embassy interview, run this 90-second Window #4 simulator: ${referralUrl}`,
+        `Before your US embassy interview, run this 90-second VisaTrial practice test: ${referralUrl}`,
       )}`
     : '#';
 
@@ -368,9 +368,9 @@ export function Dashboard({
             type: 'borderline' as const,
           }
         : {
-            label: 'APPROVED · WINDOW 4 PASS',
+            label: 'APPROVED · INTERVIEW PASS',
             line1: 'APPROVED',
-            line2: 'WINDOW 4 PASS',
+            line2: 'INTERVIEW PASS',
             type: 'approved' as const,
           }
     : null;
@@ -515,7 +515,7 @@ export function Dashboard({
                 onClick={onStartIntake}
                 className="text-[13px] text-[#8E8E93] transition-colors hover:text-white"
               >
-                New here? <span className="font-medium text-white">Step up to Window #4 →</span>
+                New here? <span className="font-medium text-white">Face the officer →</span>
               </button>
             </div>
           </section>
@@ -629,11 +629,11 @@ export function Dashboard({
                   {starting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Calling Window #4...</span>
+                      <span>Calling officer...</span>
                     </>
                   ) : (
                     <>
-                      <span>Start Window #4 interview</span>
+                      <span>Start embassy interview</span>
                       <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </>
                   )}
@@ -832,7 +832,7 @@ export function Dashboard({
               <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
                 <div>
                   <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
-                    WINDOW #4 REFERENCE SHEET
+                    EMBASSY REFERENCE SHEET
                   </p>
                   <h2 className="mt-1 text-[17px] font-bold tracking-[-0.02em] text-white">
                     DS-160 Safe-Answer Cheat Sheet
@@ -887,7 +887,7 @@ export function Dashboard({
               </div>
 
               <p className="mt-2 text-[13.5px] leading-[1.5] text-[#A1A1AA]">
-                Share your Window #4 link with visa prep groups. Earn 25% cash commission on every completed trial.
+                Share your VisaTrial link with visa prep groups. Earn 25% cash commission on every completed trial.
               </p>
 
               {/* Single Clean Copyable Link Row */}

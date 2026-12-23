@@ -484,7 +484,7 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
                   : 'pointer-events-none opacity-40'
               }`}
             >
-              <span>Open my file &amp; step to Window #4</span>
+              <span>Open my file &amp; face the officer</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>

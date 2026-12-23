@@ -98,7 +98,7 @@ export function InAppBrowserGate({
           <p className="mt-3 text-[14.5px] leading-[1.5] text-[#A1A1AA]">
             {isStandardBrowser
               ? 'Allow microphone access in your browser bar to speak, or jump straight into Typing Mode below.'
-              : "You can start Window #4 right now using Typing Mode (you'll still hear the officer), or open this link in Chrome/Safari to use your voice."}
+              : "You can start your embassy test right now using Typing Mode (you'll still hear the officer), or open this link in Chrome/Safari to use your voice."}
           </p>
 
           <div className="mt-6 space-y-3">

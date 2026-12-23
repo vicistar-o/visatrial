@@ -443,7 +443,7 @@ paymentRoutes.post('/init', async (c) => {
           narration:
             plan === 'step2_full_training'
               ? 'VisaTrial Full Embassy Training (8 Trials)'
-              : 'VisaTrial Window #4 Follow-Up & Debrief',
+              : 'VisaTrial Embassy Interview Follow-Up & Debrief',
           customer: {
             name: customerName,
             email,

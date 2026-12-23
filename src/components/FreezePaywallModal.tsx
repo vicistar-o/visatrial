@@ -3,12 +3,12 @@ import { ArrowRight, Loader2, Lock, Mail, Play, Square, X } from 'lucide-react';
 import {
   MONEY_STAKES_LABEL,
   type CurrencyCode,
-  type CutOffDecision,
   type FreeTurnResult,
   type GeoPricing,
   type IntakeProfile,
 } from '../types/visatrial';
 import { evaluateContradictions } from '../lib/contradictions';
+import { diagnoseFreezeTurn } from '../lib/routing';
 import { initPayment, submitLead, verifyPayment } from '../lib/api';
 import {
   getOrCreateAnonymousSessionId,
@@ -21,7 +21,6 @@ import type { EmbassyAudioPlayer } from '../lib/audioRecorder';
 interface FreezePaywallModalProps {
   intake: IntakeProfile;
   freeTurns: FreeTurnResult[];
-  cutOff: CutOffDecision;
   geo: GeoPricing | null;
   currency: CurrencyCode;
   initialEmail: string;
@@ -33,7 +32,6 @@ interface FreezePaywallModalProps {
 export function FreezePaywallModal({
   intake,
   freeTurns,
-  cutOff,
   geo,
   currency,
   initialEmail,
@@ -56,10 +54,18 @@ export function FreezePaywallModal({
   const [leadError, setLeadError] = useState<string | null>(null);
 
   const contradiction = useMemo(() => evaluateContradictions(intake), [intake]);
-  const q2Turn = freeTurns.find((t) => t.turnNumber === 2) ?? freeTurns[freeTurns.length - 1];
-  const q2Hesitation = q2Turn ? q2Turn.hesitationSeconds : 0;
-  const q2Blob = ramAudioStore.getBlob(2);
-  const isSilentQ2 = !q2Blob || q2Turn?.inputMode === 'silent';
+  const q2Turn = freeTurns.find((t) => t.turnNumber === 2);
+  const q3Turn = freeTurns.find((t) => t.turnNumber === 3);
+
+  const diagnosis = useMemo(() => diagnoseFreezeTurn(q2Turn, q3Turn), [q2Turn, q3Turn]);
+
+  const replayBlob =
+    ramAudioStore.getBlob(diagnosis.turnNumber) ??
+    ramAudioStore.getBlob(2) ??
+    ramAudioStore.getBlob(3);
+  const replayTurn =
+    (diagnosis.turnNumber === 3 ? q3Turn : q2Turn) ?? q2Turn ?? q3Turn;
+  const canReplayVoice = Boolean(replayBlob) && replayTurn?.inputMode !== 'silent';
 
   const usdPrice = geo?.pricing.step1.usd ?? 4.99;
   const ngnPrice = geo?.pricing.step1.ngn ?? 4900;
@@ -74,16 +80,8 @@ export function FreezePaywallModal({
       ? '$500+'
       : MONEY_STAKES_LABEL[intake.moneyStakes];
 
-  // Smart pause framing: only flag hesitation if >= 2.0s; if fast (<1.2s), frame honestly
-  const pauseSummary =
-    q2Hesitation >= 2.0
-      ? `Paused ${q2Hesitation.toFixed(1)}s before answering Q2`
-      : q2Hesitation < 1.2
-        ? `Q2 answered in ${q2Hesitation.toFixed(1)}s · sounded rehearsed`
-        : `Q2 answered in ${q2Hesitation.toFixed(1)}s`;
-
-  const handlePlayQ2 = async () => {
-    if (!q2Blob) return;
+  const handlePlayReplay = async () => {
+    if (!replayBlob) return;
     if (playingReplay) {
       audioPlayer.stopActive();
       setPlayingReplay(false);
@@ -91,7 +89,7 @@ export function FreezePaywallModal({
     }
     setPlayingReplay(true);
     try {
-      await audioPlayer.playBlob(q2Blob, 4);
+      await audioPlayer.playBlob(replayBlob, 4);
     } catch {
       // Ignore playback interruption.
     } finally {
@@ -208,16 +206,16 @@ export function FreezePaywallModal({
         className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 backdrop-blur-[4px] sm:items-center sm:p-4"
         role="dialog"
         aria-modal="true"
-        aria-label="Resume Window #4 checkout"
+        aria-label="Resume embassy interview checkout"
       >
         <div className="fade-up w-full max-w-md rounded-t-3xl border border-white/[0.1] bg-[#101013] p-6 font-sans text-[#F5F5F7] shadow-[0_-16px_50px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.07)] sm:rounded-2xl">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-[22px] leading-tight font-bold tracking-[-0.03em] text-white">
-                Resume Window #4 at Q4
+                Resume your interview at Q4
               </h2>
               <p className="mt-1.5 text-[14px] leading-[1.45] text-[#8E8E93]">
-                Enter your email to save your transcript and full 214(b) correction report. Live AI resumes immediately.
+                Enter your email to save your transcript and full 214(b) correction report. The officer resumes right at Q4.
               </p>
             </div>
             <button
@@ -338,22 +336,29 @@ export function FreezePaywallModal({
           The officer didn&apos;t buy that.
         </h2>
 
-        {/* Proof Strip */}
-        <div className="mt-4 overflow-hidden rounded-xl border border-white/[0.08] bg-[#08080A]">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+        {/* Box 1: Single honest, dynamic voice/answer diagnosis (zero duplicate lines) */}
+        <div className="mt-4 overflow-hidden rounded-xl border border-white/[0.08] bg-[#08080A] px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[#A1A1AA]">
+              {diagnosis.headerLabel}
+            </span>
             <span
-              className={`text-[13px] font-medium ${
-                q2Hesitation >= 2.0 ? 'text-amber-400' : 'text-[#A1A1AA]'
+              className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                diagnosis.isAlert
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                  : 'border-white/[0.1] bg-white/[0.05] text-[#D4D4D8]'
               }`}
             >
-              {pauseSummary}
+              {diagnosis.statLabel}
             </span>
+          </div>
 
-            {!isSilentQ2 && (
+          {canReplayVoice && (
+            <div className="mt-2.5">
               <button
                 type="button"
-                onClick={handlePlayQ2}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1 text-[11.5px] font-medium text-[#F5F5F7] transition-colors hover:border-white/25"
+                onClick={handlePlayReplay}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11.5px] font-medium text-[#F5F5F7] transition-colors hover:border-white/25"
               >
                 {playingReplay ? (
                   <>
@@ -367,14 +372,12 @@ export function FreezePaywallModal({
                   </>
                 )}
               </button>
-            )}
-          </div>
-
-          {cutOff.reason && (
-            <div className="border-t border-white/[0.07] px-3.5 py-2.5 text-[13px] leading-snug text-[#D4D4D8]">
-              {cutOff.reason}
             </div>
           )}
+
+          <p className="mt-2.5 text-[13.5px] leading-[1.45] text-[#E4E4E7]">
+            {diagnosis.message}
+          </p>
         </div>
 
         {/* Profile Flag Card (2 crisp lines max) */}
@@ -387,25 +390,25 @@ export function FreezePaywallModal({
           </p>
         </div>
 
-        {/* Short Bridge Line */}
+        {/* Direct Outcome Bridge Copy */}
         <p className="mt-4 text-[14px] leading-[1.5] text-[#A1A1AA]">
-          He has 3 harder follow-up questions ready right now. Face them and fix what&apos;s getting you flagged before you risk{' '}
-          <span className="font-semibold text-white">{stakesDisplay}</span> at the real window.
+          Don&apos;t walk into the real embassy guessing. He has 3 harder follow-ups waiting right now. Survive them here before{' '}
+          <span className="font-semibold text-white">{stakesDisplay}</span> is on the line.
         </p>
 
-        {/* Primary Single-Line CTA */}
+        {/* Primary Single-Line Outcome CTA */}
         <div className="mt-5">
           <button
             type="button"
             onClick={() => setCheckoutOpen(true)}
             className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[14.5px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
           >
-            <span>Continue &amp; fix my answers · {priceLabel}</span>
+            <span>Survive the embassy · {priceLabel}</span>
             <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
           </button>
 
           <p className="mt-2.5 text-center text-[12px] text-[#8E8E93]">
-            One-time · No subscription · Live AI resumes at Q4
+            One-time · No subscription · Resumes right at Q4
           </p>
         </div>
 

@@ -81,7 +81,7 @@ export function LandingPage({
           </p>
 
           <h1 className="text-[32px] leading-[1.08] font-bold tracking-[-0.03em] text-white sm:text-[38px]">
-            Survive Window #4 before you risk your $185.
+            Survive your embassy interview before you risk your $185.
           </h1>
 
           <p className="mt-3.5 text-[15px] leading-[1.5] text-[#A1A1AA]">
@@ -141,7 +141,7 @@ export function LandingPage({
               onClick={onStart}
               className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15.5px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
             >
-              <span>Step up to Window #4</span>
+              <span>Face the officer</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </button>
             <p className="mt-2.5 text-center text-[12px] text-[#8E8E93]">

@@ -423,9 +423,13 @@ export function EmbassyWindow({
           speakingDurationSeconds: recorded.speakingDurationSeconds,
           hasRealVoice: recorded.hasRealVoice,
           fillerCount: recorded.fillerCount,
+          fillersFound: recorded.fillersFound,
           dangerWordsFound: recorded.dangerWordsFound,
           wordCount: recorded.wordCount,
           inputMode: 'voice',
+          avgRms: recorded.avgRms,
+          peakRms: recorded.peakRms,
+          midPauseCount: recorded.midPauseCount,
         };
         await handleFreeTurnFinished(turnResult);
       } else {
@@ -511,6 +515,7 @@ export function EmbassyWindow({
           speakingDurationSeconds: Number(elapsedSec.toFixed(2)),
           hasRealVoice: analysis.wordCount >= 4,
           fillerCount: analysis.fillerCount,
+          fillersFound: analysis.fillersFound,
           dangerWordsFound: analysis.dangerWordsFound,
           wordCount: analysis.wordCount,
           inputMode: 'silent',
@@ -807,7 +812,7 @@ export function EmbassyWindow({
               )
             ) : (
               <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7]">
-                {activeQuestionText || 'Preparing Window #4...'}
+                {activeQuestionText || 'Preparing your interview...'}
               </p>
             )}
           </div>

@@ -50,8 +50,12 @@ export interface RecordingResult {
   speakingDurationSeconds: number;
   hasRealVoice: boolean;
   fillerCount: number;
+  fillersFound: string[];
   dangerWordsFound: string[];
   wordCount: number;
+  avgRms: number;
+  peakRms: number;
+  midPauseCount: number;
 }
 
 export interface InterviewRecorderOptions {
@@ -142,6 +146,11 @@ export class InterviewRecorder {
   private firstVoiceMs: number | null = null;
   private activeSpeechMs = 0;
   private nonSilentMs = 0;
+  private speechRmsSum = 0;
+  private speechRmsCount = 0;
+  private peakRms = 0;
+  private inSilenceGapMs = 0;
+  private midPauseCount = 0;
   private finalizedTranscript = '';
   private interimTranscript = '';
   private autoStopTimer: ReturnType<typeof setTimeout> | null = null;
@@ -173,6 +182,11 @@ export class InterviewRecorder {
     this.firstVoiceMs = null;
     this.activeSpeechMs = 0;
     this.nonSilentMs = 0;
+    this.speechRmsSum = 0;
+    this.speechRmsCount = 0;
+    this.peakRms = 0;
+    this.inSilenceGapMs = 0;
+    this.midPauseCount = 0;
     this.finalizedTranscript = '';
     this.interimTranscript = '';
     this.stopPromise = null;
@@ -260,14 +274,32 @@ export class InterviewRecorder {
       const deltaMs = Math.max(0, Math.min(250, now - this.lastSampleMs));
       this.lastSampleMs = now;
 
+      if (rms > this.peakRms) {
+        this.peakRms = rms;
+      }
+
+      if (rms >= 0.015) {
+        this.speechRmsSum += rms;
+        this.speechRmsCount += 1;
+      }
+
       if (rms >= this.rmsThreshold) {
         if (this.firstVoiceMs === null) {
           this.firstVoiceMs = now;
+        } else if (this.inSilenceGapMs >= 900) {
+          this.midPauseCount += 1;
         }
+        this.inSilenceGapMs = 0;
         this.activeSpeechMs += deltaMs;
         this.nonSilentMs += deltaMs;
       } else if (rms >= this.rmsThreshold * 0.65) {
+        if (this.firstVoiceMs !== null && this.inSilenceGapMs >= 900) {
+          this.midPauseCount += 1;
+        }
+        this.inSilenceGapMs = 0;
         this.nonSilentMs += deltaMs;
+      } else if (this.firstVoiceMs !== null) {
+        this.inSilenceGapMs += deltaMs;
       }
 
       const normalizedLevel = Math.min(1, rms / 0.2);
@@ -338,8 +370,12 @@ export class InterviewRecorder {
         speakingDurationSeconds: 0,
         hasRealVoice: false,
         fillerCount: 0,
+        fillersFound: [],
         dangerWordsFound: [],
         wordCount: 0,
+        avgRms: 0,
+        peakRms: 0,
+        midPauseCount: 0,
       });
     }
 
@@ -386,6 +422,12 @@ export class InterviewRecorder {
       const activeSpeechSeconds = this.activeSpeechMs / 1000;
       const nonSilentSeconds = this.nonSilentMs / 1000;
       const hasRealVoice = activeSpeechSeconds >= 2.0 || nonSilentSeconds >= 1.5;
+      const avgRms =
+        this.speechRmsCount > 0
+          ? Number((this.speechRmsSum / this.speechRmsCount).toFixed(4))
+          : 0;
+      const peakRms = Number(this.peakRms.toFixed(4));
+      const midPauseCount = this.midPauseCount;
 
       this.cleanupResources();
 
@@ -397,8 +439,12 @@ export class InterviewRecorder {
         speakingDurationSeconds,
         hasRealVoice,
         fillerCount: analysis.fillerCount,
+        fillersFound: analysis.fillersFound,
         dangerWordsFound: analysis.dangerWordsFound,
         wordCount: analysis.wordCount,
+        avgRms,
+        peakRms,
+        midPauseCount,
       };
     };
 
@@ -515,6 +561,7 @@ export function buildFreeTurnResult(params: {
       speakingDurationSeconds: Number((params.speakingDurationSeconds ?? 0).toFixed(1)),
       hasRealVoice: false,
       fillerCount: analysis.fillerCount,
+      fillersFound: analysis.fillersFound,
       dangerWordsFound: analysis.dangerWordsFound,
       wordCount: analysis.wordCount,
       inputMode: 'silent',
@@ -531,9 +578,13 @@ export function buildFreeTurnResult(params: {
     speakingDurationSeconds: rec?.speakingDurationSeconds ?? 0,
     hasRealVoice: rec?.hasRealVoice ?? false,
     fillerCount: rec?.fillerCount ?? 0,
+    fillersFound: rec?.fillersFound ?? [],
     dangerWordsFound: rec?.dangerWordsFound ?? [],
     wordCount: rec?.wordCount ?? 0,
     inputMode: 'voice',
+    avgRms: rec?.avgRms,
+    peakRms: rec?.peakRms,
+    midPauseCount: rec?.midPauseCount,
   };
 }
 

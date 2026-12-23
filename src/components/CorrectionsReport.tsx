@@ -46,8 +46,8 @@ export function CorrectionsReport({
         ? hasFullTraining
           ? {
               line1: 'APPROVED',
-              line2: 'WINDOW 4 READY',
-              slipLabel: 'APPROVED · WINDOW 4 READY',
+              line2: 'INTERVIEW PASS',
+              slipLabel: 'APPROVED · INTERVIEW PASS',
               slipType: 'approved' as const,
               border: 'border-[#10B981]',
               text: 'text-[#10B981]',
@@ -103,7 +103,7 @@ export function CorrectionsReport({
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
-                WINDOW #4 DETERMINATION
+                INTERVIEW DETERMINATION
               </p>
               <div
                 className={`stamp-animate mt-3 inline-flex flex-col items-center justify-center rounded-lg border-2 px-4 py-2 text-center ${stampConfig.border} ${stampConfig.bg} ${stampConfig.text}`}
@@ -299,7 +299,7 @@ export function CorrectionsReport({
         onClose={() => setSlipOpen(false)}
         statusLabel={stampConfig.slipLabel}
         stampLine1={stampConfig.line1}
-        stampLine2={stampConfig.line1 === 'APPROVED' ? 'WINDOW 4 PASS' : stampConfig.line2}
+        stampLine2={stampConfig.line1 === 'APPROVED' ? 'INTERVIEW PASS' : stampConfig.line2}
         score={verdict.readiness_score}
         verdictType={stampConfig.slipType}
         visaType={intake.visaType}
