@@ -23,11 +23,13 @@ import {
   clearActiveSession,
   loadActiveSessionId,
   loadFreeTranscripts,
+  loadInputMode,
   loadIntake,
   loadUserEmail,
   ramAudioStore,
   saveActiveSessionId,
   saveFreeTranscripts,
+  saveInputMode,
   saveIntake,
   saveUserEmail,
 } from './lib/storage';
@@ -71,7 +73,12 @@ export function App() {
   const [geo, setGeo] = useState<GeoPricing | null>(null);
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [email, setEmail] = useState<string>(() => loadUserEmail() ?? '');
-  const [inputMode, setInputMode] = useState<InputMode>('voice');
+  const [inputMode, setInputMode] = useState<InputMode>(() => loadInputMode());
+
+  const updateInputMode = useCallback((mode: InputMode) => {
+    setInputMode(mode);
+    saveInputMode(mode);
+  }, []);
 
   const [micGateInfo, setMicGateInfo] = useState<InAppBrowserInfo>({
     isInApp: false,
@@ -115,12 +122,28 @@ export function App() {
       cleanUrl.searchParams.delete('plan');
       window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
 
-      verifyPayment(initialPaymentRef)
-        .then(async (res) => {
-          if (!res.verified) {
-            setScreen('dashboard');
-            return;
+      const verifyWithRetry = async () => {
+        const maxAttempts = 3;
+        let lastErr: unknown = null;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            const res = await verifyPayment(initialPaymentRef);
+            if (res.verified) return res;
+            lastErr = new Error('Payment confirmation is still pending.');
+          } catch (err) {
+            lastErr = err;
           }
+          if (attempt < maxAttempts) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1500));
+          }
+        }
+        throw lastErr instanceof Error
+          ? lastErr
+          : new Error('Payment verification is still pending. Please retry.');
+      };
+
+      verifyWithRetry()
+        .then(async (res) => {
           const verifiedEmail = res.user.email || loadUserEmail() || '';
           if (verifiedEmail) {
             saveUserEmail(verifiedEmail);
@@ -134,6 +157,7 @@ export function App() {
 
           const savedIntake = loadIntake();
           const savedFreeTurns = loadFreeTranscripts();
+          const savedInputMode = loadInputMode();
           setActiveSessionId(res.sessionId);
           saveActiveSessionId(res.sessionId);
 
@@ -143,7 +167,7 @@ export function App() {
             const resumed = await resumeQ4({
               sessionId: res.sessionId,
               email: verifiedEmail,
-              inputMode: 'silent',
+              inputMode: savedInputMode,
               intake: savedIntake,
               q1ToQ3Transcripts: savedFreeTurns,
             });
@@ -155,15 +179,19 @@ export function App() {
               officerAudioBase64: resumed.officerAudioBase64,
               officerMode: 'standard',
             });
-            setInputMode('silent');
+            updateInputMode(savedInputMode);
             setIsFirstTrial(true);
             setScreen('window_paid');
           } else {
             setScreen('dashboard');
           }
         })
-        .catch(() => {
-          setScreen('dashboard');
+        .catch((err) => {
+          setResumeError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'We are still confirming your payment with KoraPay. Tap retry below.',
+          );
         })
         .finally(() => {
           setResumingQ4(false);
@@ -216,7 +244,7 @@ export function App() {
                 officerAudioBase64: null,
                 officerMode: session.officer_mode,
               });
-              setInputMode(session.input_mode);
+              updateInputMode(session.input_mode);
               setScreen('window_paid');
             }
           }
@@ -225,7 +253,7 @@ export function App() {
           // Ignore invalid/expired session query parameter.
         });
     }
-  }, [initialDecodedIntake, initialPaymentRef]);
+  }, [initialDecodedIntake, initialPaymentRef, updateInputMode]);
 
   const handleIntakeComplete = useCallback(
     (nextIntake: IntakeProfile) => {
@@ -333,11 +361,11 @@ export function App() {
           setScreen('in_app_gate');
         }}
         onEnterVoice={() => {
-          setInputMode('voice');
+          updateInputMode('voice');
           setScreen('window_free');
         }}
         onEnterSilent={() => {
-          setInputMode('silent');
+          updateInputMode('silent');
           setScreen('window_free');
         }}
       />
@@ -351,11 +379,11 @@ export function App() {
         appName={micGateInfo.appName}
         intake={intake}
         onContinueSilent={() => {
-          setInputMode('silent');
+          updateInputMode('silent');
           setScreen('window_free');
         }}
         onRetryVoice={() => {
-          setInputMode('voice');
+          updateInputMode('voice');
           setScreen('window_free');
         }}
       />
@@ -370,7 +398,7 @@ export function App() {
         inputMode={inputMode}
         audioPlayer={audioPlayer}
         frozen={frozen || resumingQ4 || Boolean(resumeError)}
-        onInputModeChange={setInputMode}
+        onInputModeChange={updateInputMode}
         onFreeze={handleFreeze}
         overlay={
           resumingQ4 ? (
@@ -382,17 +410,43 @@ export function App() {
                 </p>
               </div>
             </div>
-          ) : resumeError && activeSessionId ? (
+          ) : resumeError ? (
             <div className="frosted-modal fixed inset-0 z-40 flex items-center justify-center p-4">
               <div className="w-full max-w-sm rounded-lg border border-[#DC2626]/50 bg-[#11151C] p-5 text-center">
                 <p className="text-sm text-[#FCA5A5]">{resumeError}</p>
-                <button
-                  type="button"
-                  onClick={() => handleStep1Paid(email, activeSessionId)}
-                  className="mt-4 w-full rounded-md bg-[#E6EDF3] px-4 py-2.5 text-sm font-semibold text-[#090B0E]"
-                >
-                  Retry Question #4
-                </button>
+                {activeSessionId ? (
+                  <button
+                    type="button"
+                    onClick={() => handleStep1Paid(email, activeSessionId)}
+                    className="mt-4 w-full rounded-md bg-[#E6EDF3] px-4 py-2.5 text-sm font-semibold text-[#090B0E]"
+                  >
+                    Retry Question #4
+                  </button>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    {initialPaymentRef && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.location.href = `${window.location.pathname}?payment_ref=${encodeURIComponent(initialPaymentRef)}`;
+                        }}
+                        className="w-full rounded-md bg-[#E6EDF3] px-4 py-2.5 text-sm font-semibold text-[#090B0E]"
+                      >
+                        Retry Verification
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResumeError(null);
+                        setScreen('dashboard');
+                      }}
+                      className="w-full rounded-md border border-[#1E2530] bg-[#090B0E] px-4 py-2.5 text-sm font-medium text-[#E6EDF3]"
+                    >
+                      Go to Dashboard
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ) : frozen && cutOff ? (
@@ -422,7 +476,7 @@ export function App() {
         inputMode={inputMode}
         audioPlayer={audioPlayer}
         paidState={paidState}
-        onInputModeChange={setInputMode}
+        onInputModeChange={updateInputMode}
         onPaidComplete={handlePaidComplete}
       />
     );
@@ -473,7 +527,7 @@ export function App() {
       onStartIntake={() => setScreen('intake')}
       onStartPaidSession={(payload) => {
         setIntake(payload.intake);
-        setInputMode(payload.inputMode);
+        updateInputMode(payload.inputMode);
         setActiveSessionId(payload.sessionId);
         saveActiveSessionId(payload.sessionId);
         setPaidState({

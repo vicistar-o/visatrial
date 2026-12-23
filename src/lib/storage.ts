@@ -8,6 +8,7 @@ const KEYS = {
   USER_EMAIL: 'visatrial_user_email',
   ACTIVE_SESSION_ID: 'visatrial_active_session_id',
   DASHBOARD_TOKEN: 'visatrial_dashboard_token',
+  INPUT_MODE: 'visatrial_input_mode',
 } as const;
 
 function safeGet(key: string): string | null {
@@ -134,6 +135,15 @@ export function saveActiveSessionId(sessionId: string): void {
 
 export function loadActiveSessionId(): string | null {
   return safeGet(KEYS.ACTIVE_SESSION_ID);
+}
+
+export function saveInputMode(mode: 'voice' | 'silent'): void {
+  safeSet(KEYS.INPUT_MODE, mode);
+}
+
+export function loadInputMode(): 'voice' | 'silent' {
+  const saved = safeGet(KEYS.INPUT_MODE);
+  return saved === 'silent' ? 'silent' : 'voice';
 }
 
 export function saveDashboardToken(token: string): void {

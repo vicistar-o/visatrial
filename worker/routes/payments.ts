@@ -85,10 +85,19 @@ interface KorapayVerifyResponse {
   data?: {
     reference?: string;
     status?: string;
-    amount?: number;
-    amount_paid?: number;
+    amount?: number | string;
+    amount_paid?: number | string;
     currency?: string;
   };
+}
+
+function parseMajorAmount(value: number | string | undefined): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
 }
 
 interface KorapayWebhookPayload {
@@ -407,63 +416,89 @@ paymentRoutes.post('/init', async (c) => {
       : 'sandbox';
   const reference = `vt_${plan === 'step1_continue' ? 's1' : 's2'}_${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`;
 
+  let effectiveCurrency: CurrencyCode = currency;
+  let effectivePrice = price;
   let checkoutUrl: string | null = null;
+
   if (provider === 'korapay' && c.env.KORAPAY_SECRET_KEY) {
     const requestOrigin = new URL(c.req.url).origin;
     const redirectUrl = `${requestOrigin}/?payment_ref=${encodeURIComponent(reference)}&plan=${encodeURIComponent(plan)}`;
     const notificationUrl = `${requestOrigin}/api/payments/webhooks/korapay`;
     const customerName = email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Applicant';
 
-    const koraRes = await fetch('https://api.korapay.com/merchant/api/v1/charges/initialize', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${c.env.KORAPAY_SECRET_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        amount: price.major,
-        currency,
-        reference,
-        redirect_url: redirectUrl,
-        notification_url: notificationUrl,
-        narration:
-          plan === 'step2_full_training'
-            ? 'VisaTrial Full Embassy Training (8 Trials)'
-            : 'VisaTrial Window #4 Follow-Up & Debrief',
-        customer: {
-          name: customerName,
-          email,
+    const initKorapayCharge = async (chargeCurrency: CurrencyCode) => {
+      const chargePrice = PLAN_PRICING[plan][chargeCurrency];
+      const res = await fetch('https://api.korapay.com/merchant/api/v1/charges/initialize', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${c.env.KORAPAY_SECRET_KEY}`,
+          'Content-Type': 'application/json',
         },
-        metadata: {
-          sessionId,
-          plan,
-          email,
-        },
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
+        body: JSON.stringify({
+          amount: chargePrice.major,
+          currency: chargeCurrency,
+          reference,
+          redirect_url: redirectUrl,
+          notification_url: notificationUrl,
+          narration:
+            plan === 'step2_full_training'
+              ? 'VisaTrial Full Embassy Training (8 Trials)'
+              : 'VisaTrial Window #4 Follow-Up & Debrief',
+          customer: {
+            name: customerName,
+            email,
+          },
+          metadata: {
+            sessionId,
+            plan,
+            email,
+          },
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const resBody = (await res.json().catch(() => ({}))) as KorapayInitResponse;
+      return { res, body: resBody, chargePrice };
+    };
 
-    const koraBody = (await koraRes.json().catch(() => ({}))) as KorapayInitResponse;
-    if (!koraRes.ok || !koraBody.status || !koraBody.data?.checkout_url) {
+    let attempt = await initKorapayCharge(effectiveCurrency);
+
+    if (
+      effectiveCurrency === 'USD' &&
+      (!attempt.res.ok || !attempt.body.status || !attempt.body.data?.checkout_url)
+    ) {
+      console.warn(
+        JSON.stringify({
+          event: 'korapay_usd_fallback_to_ngn',
+          status: attempt.res.status,
+          message: attempt.body.message ?? 'USD channel unavailable',
+          plan,
+        })
+      );
+      effectiveCurrency = 'NGN';
+      effectivePrice = PLAN_PRICING[plan].NGN;
+      attempt = await initKorapayCharge('NGN');
+    }
+
+    if (!attempt.res.ok || !attempt.body.status || !attempt.body.data?.checkout_url) {
       console.error(
         JSON.stringify({
           event: 'korapay_init_failed',
-          status: koraRes.status,
-          message: koraBody.message ?? 'Missing checkout_url',
-          currency,
+          status: attempt.res.status,
+          message: attempt.body.message ?? 'Missing checkout_url',
+          currency: effectiveCurrency,
           plan,
         })
       );
       return c.json(
         {
           error:
-            koraBody.message ||
+            attempt.body.message ||
             'Unable to initialize Korapay checkout right now. Please try again.',
         },
         502
       );
     }
-    checkoutUrl = koraBody.data.checkout_url;
+    checkoutUrl = attempt.body.data.checkout_url;
   }
 
   await c.env.DB.prepare(
@@ -479,8 +514,8 @@ paymentRoutes.post('/init', async (c) => {
       user.id,
       sessionId,
       plan,
-      price.minor,
-      currency,
+      effectivePrice.minor,
+      effectiveCurrency,
       now
     )
     .run();
@@ -489,9 +524,9 @@ paymentRoutes.post('/init', async (c) => {
     reference,
     provider,
     email,
-    amount: price.major,
-    amountMinor: price.minor,
-    currency,
+    amount: effectivePrice.major,
+    amountMinor: effectivePrice.minor,
+    currency: effectiveCurrency,
     plan,
     sessionId,
     checkoutUrl,
@@ -635,17 +670,14 @@ paymentRoutes.post('/verify', async (c) => {
 
     const data = (await verifyRes.json()) as KorapayVerifyResponse;
     const paidAmountMajor =
-      typeof data.data?.amount_paid === 'number'
-        ? data.data.amount_paid
-        : typeof data.data?.amount === 'number'
-          ? data.data.amount
-          : undefined;
+      parseMajorAmount(data.data?.amount_paid) ?? parseMajorAmount(data.data?.amount);
     const expectedMajor = payment.amount / 100;
 
     if (
       !data.status ||
       data.data?.status !== 'success' ||
-      (typeof paidAmountMajor === 'number' && paidAmountMajor < expectedMajor) ||
+      typeof paidAmountMajor !== 'number' ||
+      paidAmountMajor + 0.01 < expectedMajor ||
       (data.data.currency && data.data.currency.toUpperCase() !== payment.currency.toUpperCase())
     ) {
       return c.json({ verified: false, error: 'Payment has not been completed yet.' }, 402);

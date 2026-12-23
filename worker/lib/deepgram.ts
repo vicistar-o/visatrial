@@ -1,4 +1,4 @@
-export const MAX_AUDIO_BYTES = 500 * 1024;
+export const MAX_AUDIO_BYTES = 1024 * 1024;
 export const MAX_TTS_CHARS = 600;
 
 interface DeepgramListenResponse {
@@ -46,6 +46,47 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+function detectAudioContentType(audioBuffer: ArrayBuffer, mimeType: string): string {
+  const cleaned = (mimeType || '').split(';')[0].trim().toLowerCase();
+  if (cleaned && cleaned !== 'application/octet-stream' && cleaned.startsWith('audio/')) {
+    return cleaned;
+  }
+
+  const header = new Uint8Array(audioBuffer, 0, Math.min(12, audioBuffer.byteLength));
+  // MP4 / M4A container ('ftyp' at bytes 4..7)
+  if (
+    header.length >= 8 &&
+    header[4] === 0x66 &&
+    header[5] === 0x74 &&
+    header[6] === 0x79 &&
+    header[7] === 0x70
+  ) {
+    return 'audio/mp4';
+  }
+  // WebM / EBML container (0x1A 0x45 0xDF 0xA3)
+  if (
+    header.length >= 4 &&
+    header[0] === 0x1a &&
+    header[1] === 0x45 &&
+    header[2] === 0xdf &&
+    header[3] === 0xa3
+  ) {
+    return 'audio/webm';
+  }
+  // Ogg container ('OggS')
+  if (
+    header.length >= 4 &&
+    header[0] === 0x4f &&
+    header[1] === 0x67 &&
+    header[2] === 0x67 &&
+    header[3] === 0x53
+  ) {
+    return 'audio/ogg';
+  }
+
+  return 'audio/webm';
+}
+
 export async function transcribeAudio(
   audioBuffer: ArrayBuffer,
   mimeType: string,
@@ -61,18 +102,25 @@ export async function transcribeAudio(
     throw new Error('Audio payload is empty');
   }
 
-  const contentType = mimeType && mimeType.trim().length > 0 ? mimeType.trim() : 'audio/webm';
-  const url = 'https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&filler_words=true';
+  const contentType = detectAudioContentType(audioBuffer, mimeType);
+  const requestListen = (model: string) =>
+    fetch(
+      `https://api.deepgram.com/v1/listen?model=${encodeURIComponent(model)}&smart_format=true&filler_words=true`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          'Content-Type': contentType,
+        },
+        body: audioBuffer,
+        signal: AbortSignal.timeout(12000),
+      }
+    );
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Token ${apiKey}`,
-      'Content-Type': contentType,
-    },
-    body: audioBuffer,
-    signal: AbortSignal.timeout(12000),
-  });
+  let response = await requestListen('nova-3');
+  if (response.status === 400 || response.status === 404) {
+    response = await requestListen('nova-2');
+  }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');

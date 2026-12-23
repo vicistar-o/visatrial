@@ -436,6 +436,7 @@ export function EmbassyWindow({
           durationSeconds: recorded.speakingDurationSeconds,
           audioBlob: recorded.blob,
           mimeType: recorded.mimeType,
+          typedText: recorded.transcript || undefined,
         });
       }
     },

@@ -196,6 +196,9 @@ async function callWorkersAi(
 interface OpenRouterModelsResponse {
   data?: Array<{
     id?: string;
+    architecture?: {
+      output_modalities?: string[];
+    };
     pricing?: {
       prompt?: string;
       completion?: string;
@@ -206,12 +209,12 @@ interface OpenRouterModelsResponse {
 type AiModelTier = 'free' | 'paid';
 
 const PREFERRED_FREE_MODELS = [
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'google/gemma-3-27b-it:free',
-  'qwen/qwen3-235b-a22b:free',
-  'mistralai/mistral-small-3.1-24b-instruct:free',
-  'deepseek/deepseek-chat-v3-0324:free',
   'openrouter/free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'z-ai/glm-5.3:free',
+  'particle-ai/particle-1:free',
 ];
 
 const PAID_OPENROUTER_MODELS = [
@@ -261,18 +264,20 @@ async function getOpenRouterFreeModels(apiKey: string): Promise<string[]> {
     const payload = (await response.json()) as OpenRouterModelsResponse;
     const liveFreeIds = (payload.data ?? [])
       .filter((m) => {
-        if (!m.id) return false;
+        if (!m.id || m.id.startsWith('~')) return false;
+        const outputs = m.architecture?.output_modalities;
+        if (Array.isArray(outputs) && !outputs.includes('text')) return false;
         const promptCost = Number(m.pricing?.prompt ?? '1');
         const completionCost = Number(m.pricing?.completion ?? '1');
-        return m.id.endsWith(':free') || (promptCost === 0 && completionCost === 0);
+        return m.id.endsWith(':free') && promptCost === 0 && completionCost === 0;
       })
       .map((m) => m.id as string);
 
     const liveSet = new Set(liveFreeIds);
-    const prioritized: string[] = [];
+    const prioritized: string[] = ['openrouter/free'];
 
     for (const preferred of PREFERRED_FREE_MODELS) {
-      if (preferred === 'openrouter/free' || liveSet.has(preferred)) {
+      if (preferred !== 'openrouter/free' && liveSet.has(preferred) && !prioritized.includes(preferred)) {
         prioritized.push(preferred);
       }
     }
@@ -281,10 +286,6 @@ async function getOpenRouterFreeModels(apiKey: string): Promise<string[]> {
       if (!prioritized.includes(id) && prioritized.length < 8) {
         prioritized.push(id);
       }
-    }
-
-    if (!prioritized.includes('openrouter/free')) {
-      prioritized.push('openrouter/free');
     }
 
     cachedFreeModels = { models: prioritized, expiresAt: now + 30 * 60_000 };
