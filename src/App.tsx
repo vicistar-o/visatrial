@@ -56,9 +56,14 @@ export function App() {
   const audioPlayer = useMemo(() => new EmbassyAudioPlayer(), []);
 
   const initialDecodedIntake = useMemo(() => decodeIntakeFromUrl(), []);
+  const initialPaymentRef = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('payment_ref') || params.get('reference');
+  }, []);
 
   const [screen, setScreen] = useState<AppScreen>(() =>
-    initialDecodedIntake ? 'dread' : 'landing',
+    initialPaymentRef ? 'window_free' : initialDecodedIntake ? 'dread' : 'landing',
   );
   const [intake, setIntake] = useState<IntakeProfile | null>(
     () => initialDecodedIntake ?? loadIntake(),
@@ -78,7 +83,7 @@ export function App() {
   const [frozen, setFrozen] = useState(false);
 
   const [paidState, setPaidState] = useState<PaidTurnState | null>(null);
-  const [resumingQ4, setResumingQ4] = useState(false);
+  const [resumingQ4, setResumingQ4] = useState<boolean>(() => Boolean(initialPaymentRef));
   const [resumeError, setResumeError] = useState<string | null>(null);
 
   const [activeVerdict, setActiveVerdict] = useState<VerdictReport | null>(null);
@@ -103,20 +108,14 @@ export function App() {
       return;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const paymentRef = params.get('payment_ref') || params.get('reference');
-    if (paymentRef) {
+    if (initialPaymentRef) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('payment_ref');
       cleanUrl.searchParams.delete('reference');
       cleanUrl.searchParams.delete('plan');
       window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
 
-      setResumingQ4(true);
-      setResumeError(null);
-      setScreen('window_free');
-
-      verifyPayment(paymentRef)
+      verifyPayment(initialPaymentRef)
         .then(async (res) => {
           if (!res.verified) {
             setScreen('dashboard');
@@ -172,6 +171,7 @@ export function App() {
       return;
     }
 
+    const params = new URLSearchParams(window.location.search);
     const magicEmail = params.get('email');
     const magicToken = params.get('token');
     if (magicEmail && magicToken) {
@@ -225,7 +225,7 @@ export function App() {
           // Ignore invalid/expired session query parameter.
         });
     }
-  }, [initialDecodedIntake]);
+  }, [initialDecodedIntake, initialPaymentRef]);
 
   const handleIntakeComplete = useCallback(
     (nextIntake: IntakeProfile) => {

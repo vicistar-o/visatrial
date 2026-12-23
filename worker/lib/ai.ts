@@ -193,13 +193,191 @@ async function callWorkersAi(
   throw new Error(`Workers AI returned empty response (type: ${typeof result})`);
 }
 
+interface OpenRouterModelsResponse {
+  data?: Array<{
+    id?: string;
+    pricing?: {
+      prompt?: string;
+      completion?: string;
+    };
+  }>;
+}
+
+type AiModelTier = 'free' | 'paid';
+
+const PREFERRED_FREE_MODELS = [
+  'meta-llama/llama-3.3-70b-instruct:free',
+  'google/gemma-3-27b-it:free',
+  'qwen/qwen3-235b-a22b:free',
+  'mistralai/mistral-small-3.1-24b-instruct:free',
+  'deepseek/deepseek-chat-v3-0324:free',
+  'openrouter/free',
+];
+
+const PAID_OPENROUTER_MODELS = [
+  'google/gemini-2.5-flash',
+  'openai/gpt-4o-mini',
+];
+
+let cachedTier: { value: AiModelTier; expiresAt: number } | null = null;
+let cachedFreeModels: { models: string[]; expiresAt: number } | null = null;
+
+export async function getAiModelTier(env: RuntimeEnv): Promise<AiModelTier> {
+  const now = Date.now();
+  if (cachedTier && cachedTier.expiresAt > now) {
+    return cachedTier.value;
+  }
+
+  try {
+    const row = await env.DB.prepare(
+      `SELECT value FROM app_settings WHERE key = 'ai_model_tier' LIMIT 1`
+    ).first<{ value?: string }>();
+    const tier: AiModelTier = row?.value?.trim().toLowerCase() === 'paid' ? 'paid' : 'free';
+    cachedTier = { value: tier, expiresAt: now + 60_000 };
+    return tier;
+  } catch {
+    return 'free';
+  }
+}
+
+async function getOpenRouterFreeModels(apiKey: string): Promise<string[]> {
+  const now = Date.now();
+  if (cachedFreeModels && cachedFreeModels.expiresAt > now) {
+    return cachedFreeModels.models;
+  }
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/models', {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!response.ok) {
+      throw new Error(`OpenRouter models HTTP ${response.status}`);
+    }
+
+    const payload = (await response.json()) as OpenRouterModelsResponse;
+    const liveFreeIds = (payload.data ?? [])
+      .filter((m) => {
+        if (!m.id) return false;
+        const promptCost = Number(m.pricing?.prompt ?? '1');
+        const completionCost = Number(m.pricing?.completion ?? '1');
+        return m.id.endsWith(':free') || (promptCost === 0 && completionCost === 0);
+      })
+      .map((m) => m.id as string);
+
+    const liveSet = new Set(liveFreeIds);
+    const prioritized: string[] = [];
+
+    for (const preferred of PREFERRED_FREE_MODELS) {
+      if (preferred === 'openrouter/free' || liveSet.has(preferred)) {
+        prioritized.push(preferred);
+      }
+    }
+
+    for (const id of liveFreeIds) {
+      if (!prioritized.includes(id) && prioritized.length < 8) {
+        prioritized.push(id);
+      }
+    }
+
+    if (!prioritized.includes('openrouter/free')) {
+      prioritized.push('openrouter/free');
+    }
+
+    cachedFreeModels = { models: prioritized, expiresAt: now + 30 * 60_000 };
+    return prioritized;
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        event: 'openrouter_free_models_fallback',
+        message: err instanceof Error ? err.message : 'unknown error',
+      })
+    );
+    return PREFERRED_FREE_MODELS;
+  }
+}
+
+async function callOpenRouter(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens = 900,
+  appUrl = 'https://visatrial.com'
+): Promise<string> {
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': appUrl,
+      'X-Title': 'VisaTrial',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.4,
+      max_tokens: maxTokens,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`OpenRouter (${model}) HTTP ${response.status}`);
+  }
+
+  const data = (await response.json()) as OpenAiCompatResponse;
+  const text = data.choices?.[0]?.message?.content;
+  if (!text || !text.trim()) {
+    throw new Error(`OpenRouter (${model}) returned empty response`);
+  }
+  return text;
+}
+
 export async function callConsularLLM(
   env: RuntimeEnv,
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 900
 ): Promise<string> {
-  if (env.GEMINI_API_KEY) {
+  const tier = await getAiModelTier(env);
+
+  if (env.OPENROUTER_API_KEY) {
+    const modelsToTry =
+      tier === 'paid'
+        ? PAID_OPENROUTER_MODELS
+        : (await getOpenRouterFreeModels(env.OPENROUTER_API_KEY)).slice(0, 3);
+
+    for (const model of modelsToTry) {
+      try {
+        return await callOpenRouter(
+          env.OPENROUTER_API_KEY,
+          model,
+          systemPrompt,
+          userPrompt,
+          maxTokens,
+          env.APP_URL || 'https://visatrial.com'
+        );
+      } catch (err) {
+        console.warn(
+          JSON.stringify({
+            event: 'llm_openrouter_fallback',
+            tier,
+            model,
+            message: err instanceof Error ? err.message : 'unknown error',
+          })
+        );
+      }
+    }
+  }
+
+  if (tier === 'paid' && env.GEMINI_API_KEY) {
     try {
       return await callGemini(env.GEMINI_API_KEY, systemPrompt, userPrompt, maxTokens);
     } catch (err) {
@@ -212,7 +390,7 @@ export async function callConsularLLM(
     }
   }
 
-  if (env.GROQ_API_KEY) {
+  if (tier === 'paid' && env.GROQ_API_KEY) {
     try {
       return await callGroq(env.GROQ_API_KEY, systemPrompt, userPrompt, maxTokens);
     } catch (err) {

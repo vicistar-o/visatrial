@@ -52,6 +52,7 @@ export interface VerdictReport {
 export type RuntimeEnv = Omit<Env, 'PAYMENT_MODE' | 'DEEPGRAM_API_KEY'> & {
   PAYMENT_MODE: string;
   DEEPGRAM_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
   KORAPAY_SECRET_KEY?: string;

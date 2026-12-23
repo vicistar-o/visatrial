@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { getAiModelTier } from './lib/ai';
 import type { RuntimeEnv } from './lib/prompts';
 import { dashboardRoutes } from './routes/dashboard';
 import { geoRoutes } from './routes/geo';
@@ -47,20 +48,24 @@ app.onError((err, c) => {
   return c.json({ error: 'Internal server error. Please try again.' }, 500);
 });
 
-app.get('/api/health', (c) => {
+app.get('/api/health', async (c) => {
   const paymentMode =
     c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY
       ? 'live'
       : c.env.PAYMENT_MODE === 'live'
         ? 'live'
         : 'sandbox';
+  const aiModelTier = await getAiModelTier(c.env);
 
   return c.json({
     ok: true,
     service: 'visatrial',
     timestamp: new Date().toISOString(),
     hasDeepgram: Boolean(c.env.DEEPGRAM_API_KEY),
+    hasOpenRouter: Boolean(c.env.OPENROUTER_API_KEY),
+    hasKorapay: Boolean(c.env.KORAPAY_SECRET_KEY),
     hasAI: Boolean(c.env.AI),
+    aiModelTier,
     paymentMode,
   });
 });
