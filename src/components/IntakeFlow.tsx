@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type {
   AppointmentWindow,
@@ -11,46 +11,119 @@ import type {
   VisaType,
   WorkStatus,
 } from '../types/visatrial';
+import { saveIntakeDraft } from '../lib/storage';
 
 interface IntakeFlowProps {
   initialIntake?: Partial<IntakeProfile>;
+  step?: number;
+  onStepChange?: (step: number) => void;
   onComplete: (intake: IntakeProfile) => void;
   onExit: () => void;
+  onStartOver?: () => void;
 }
 
 const TOTAL_STEPS = 6;
 
-export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProps) {
-  const [step, setStep] = useState(1);
-  const [visaType, setVisaType] = useState<VisaType | null>(null);
-  const [priorRefusal, setPriorRefusal] = useState<boolean | null>(null);
-  const [sponsor, setSponsor] = useState<SponsorType | null>(null);
-  const [maritalStatus, setMaritalStatus] = useState<MaritalStatus | null>(null);
-  const [workStatus, setWorkStatus] = useState<WorkStatus | null>(null);
-  const [travelHistory, setTravelHistory] = useState<TravelHistory | null>(null);
-  const [appointmentWindow, setAppointmentWindow] = useState<AppointmentWindow | null>(null);
-  const [moneyStakes, setMoneyStakes] = useState<MoneyStakes | null>(null);
-  const [biggestWorry, setBiggestWorry] = useState<BiggestWorry | null>(null);
+export function IntakeFlow({
+  initialIntake,
+  step: controlledStep,
+  onStepChange,
+  onComplete,
+  onExit,
+  onStartOver,
+}: IntakeFlowProps) {
+  const [internalStep, setInternalStep] = useState(controlledStep ?? 1);
+  const step = Math.min(TOTAL_STEPS, Math.max(1, controlledStep ?? internalStep));
+
+  const [visaType, setVisaType] = useState<VisaType | null>(initialIntake?.visaType ?? null);
+  const [priorRefusal, setPriorRefusal] = useState<boolean | null>(
+    typeof initialIntake?.priorRefusal === 'boolean' ? initialIntake.priorRefusal : null,
+  );
+  const [sponsor, setSponsor] = useState<SponsorType | null>(initialIntake?.sponsor ?? null);
+  const [maritalStatus, setMaritalStatus] = useState<MaritalStatus | null>(
+    initialIntake?.maritalStatus ?? null,
+  );
+  const [workStatus, setWorkStatus] = useState<WorkStatus | null>(
+    initialIntake?.workStatus ?? null,
+  );
+  const [travelHistory, setTravelHistory] = useState<TravelHistory | null>(
+    initialIntake?.travelHistory ?? null,
+  );
+  const [appointmentWindow, setAppointmentWindow] = useState<AppointmentWindow | null>(
+    initialIntake?.appointmentWindow ?? null,
+  );
+  const [moneyStakes, setMoneyStakes] = useState<MoneyStakes | null>(
+    initialIntake?.moneyStakes ?? null,
+  );
+  const [biggestWorry, setBiggestWorry] = useState<BiggestWorry | null>(
+    initialIntake?.biggestWorry ?? null,
+  );
 
   const [refusalFlash, setRefusalFlash] = useState(false);
-  const [isAutoAdvancing, setIsAutoAdvancing] = useState(false);
+  const [autoAdvancingStep, setAutoAdvancingStep] = useState<number | null>(null);
+  const isAutoAdvancing = autoAdvancingStep === step;
   const advanceTimerRef = useRef<number | null>(null);
 
-  const clearPendingAdvance = () => {
+  const goToStep = useCallback(
+    (next: number) => {
+      const clamped = Math.min(TOTAL_STEPS, Math.max(1, next));
+      if (onStepChange) {
+        onStepChange(clamped);
+      } else {
+        setInternalStep(clamped);
+      }
+    },
+    [onStepChange],
+  );
+
+  const clearPendingAdvance = useCallback(() => {
     if (advanceTimerRef.current !== null) {
       window.clearTimeout(advanceTimerRef.current);
       advanceTimerRef.current = null;
     }
-    setIsAutoAdvancing(false);
-  };
+    setAutoAdvancingStep(null);
+  }, []);
 
+  // Cancel any pending auto-advance timer immediately if step changes externally (e.g. hardware Back)
   useEffect(() => {
     return () => {
       if (advanceTimerRef.current !== null) {
         window.clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
       }
     };
-  }, []);
+  }, [step]);
+
+  // Persist partial intake draft to localStorage on every change
+  useEffect(() => {
+    const partial: Partial<IntakeProfile> = {};
+    if (visaType) partial.visaType = visaType;
+    if (priorRefusal !== null) partial.priorRefusal = priorRefusal;
+    if (sponsor) partial.sponsor = sponsor;
+    if (maritalStatus) partial.maritalStatus = maritalStatus;
+    if (workStatus) partial.workStatus = workStatus;
+    if (travelHistory) partial.travelHistory = travelHistory;
+    if (appointmentWindow) partial.appointmentWindow = appointmentWindow;
+    if (moneyStakes) partial.moneyStakes = moneyStakes;
+    if (biggestWorry) partial.biggestWorry = biggestWorry;
+    if (initialIntake?.country) partial.country = initialIntake.country;
+
+    if (step > 1 || Object.keys(partial).length > 0) {
+      saveIntakeDraft(step, partial);
+    }
+  }, [
+    step,
+    visaType,
+    priorRefusal,
+    sponsor,
+    maritalStatus,
+    workStatus,
+    travelHistory,
+    appointmentWindow,
+    moneyStakes,
+    biggestWorry,
+    initialIntake?.country,
+  ]);
 
   const handleBack = () => {
     clearPendingAdvance();
@@ -58,17 +131,18 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
     if (step === 1) {
       onExit();
     } else {
-      setStep((prev) => Math.max(1, prev - 1));
+      goToStep(step - 1);
     }
   };
 
-  const autoAdvance = (delayMs = 150) => {
+  const autoAdvance = (targetStep: number, delayMs = 150) => {
     clearPendingAdvance();
-    setIsAutoAdvancing(true);
+    setAutoAdvancingStep(step);
     advanceTimerRef.current = window.setTimeout(() => {
+      advanceTimerRef.current = null;
       setRefusalFlash(false);
-      setIsAutoAdvancing(false);
-      setStep((prev) => Math.min(TOTAL_STEPS, prev + 1));
+      setAutoAdvancingStep(null);
+      goToStep(targetStep);
     }, delayMs);
   };
 
@@ -77,28 +151,28 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
       setMoneyStakes(null);
     }
     setVisaType(value);
-    autoAdvance(140);
+    autoAdvance(2, 140);
   };
 
   const pickRefusal = (value: boolean) => {
     setPriorRefusal(value);
     if (value) {
       setRefusalFlash(true);
-      autoAdvance(1100);
+      autoAdvance(3, 1100);
     } else {
       setRefusalFlash(false);
-      autoAdvance(140);
+      autoAdvance(3, 140);
     }
   };
 
   const pickSponsor = (value: SponsorType) => {
     setSponsor(value);
-    autoAdvance(140);
+    autoAdvance(4, 140);
   };
 
   const pickAppointment = (value: AppointmentWindow) => {
     setAppointmentWindow(value);
-    autoAdvance(140);
+    autoAdvance(6, 140);
   };
 
   const canContinueTies = Boolean(maritalStatus && workStatus && travelHistory);
@@ -292,7 +366,7 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
             {priorRefusal !== null && !isAutoAdvancing && (
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => goToStep(3)}
                 className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
               >
                 <span>Continue</span>
@@ -397,7 +471,7 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
             <button
               type="button"
               disabled={!canContinueTies}
-              onClick={() => setStep(5)}
+              onClick={() => goToStep(5)}
               className={`mt-2 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all active:scale-[0.98] ${
                 canContinueTies
                   ? 'hover:bg-[#F5F5F7]'
@@ -486,6 +560,22 @@ export function IntakeFlow({ initialIntake, onComplete, onExit }: IntakeFlowProp
             >
               <span>Open my file &amp; face the officer</span>
               <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {onStartOver && (step > 1 || visaType !== null) && (
+          <div className="mt-8 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                clearPendingAdvance();
+                setRefusalFlash(false);
+                onStartOver();
+              }}
+              className="text-[12px] text-[#636366] transition-colors hover:text-[#A1A1AA]"
+            >
+              Start over
             </button>
           </div>
         )}

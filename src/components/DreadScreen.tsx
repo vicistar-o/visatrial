@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Volume2 } from 'lucide-react';
 import { VISA_TYPE_LABEL, type IntakeProfile } from '../types/visatrial';
 import { evaluateContradictions } from '../lib/contradictions';
 import { REFUSAL_STATS_BY_REGION } from '../lib/routing';
@@ -12,6 +12,10 @@ import {
 
 interface DreadScreenProps {
   intake: IntakeProfile;
+  skipScan?: boolean;
+  hasSavedVerdict?: boolean;
+  onBack?: () => void;
+  onViewVerdict?: () => void;
   onMicBlocked: (info: InAppBrowserInfo) => void;
   onEnterVoice: () => void;
   onEnterSilent: () => void;
@@ -19,13 +23,17 @@ interface DreadScreenProps {
 
 export function DreadScreen({
   intake,
+  skipScan = false,
+  hasSavedVerdict = false,
+  onBack,
+  onViewVerdict,
   onMicBlocked,
   onEnterVoice,
   onEnterSilent,
 }: DreadScreenProps) {
-  const [phase, setPhase] = useState<'scanning' | 'ready'>('scanning');
-  const [revealedFlags, setRevealedFlags] = useState(0);
-  const [progress, setProgress] = useState(12);
+  const [phase, setPhase] = useState<'scanning' | 'ready'>(skipScan ? 'ready' : 'scanning');
+  const [revealedFlags, setRevealedFlags] = useState(skipScan ? 3 : 0);
+  const [progress, setProgress] = useState(skipScan ? 100 : 12);
   const [unlocking, setUnlocking] = useState(false);
 
   const contradiction = useMemo(() => evaluateContradictions(intake), [intake]);
@@ -46,6 +54,9 @@ export function DreadScreen({
   }, [intake.country, intake.visaType]);
 
   useEffect(() => {
+    if (skipScan) {
+      return;
+    }
     const t1 = window.setTimeout(() => {
       setRevealedFlags(1);
       setProgress(38);
@@ -68,7 +79,7 @@ export function DreadScreen({
       window.clearTimeout(t3);
       window.clearTimeout(tDone);
     };
-  }, []);
+  }, [skipScan]);
 
   const handleEnableAudio = async () => {
     setUnlocking(true);
@@ -112,7 +123,19 @@ export function DreadScreen({
 
       <header className="relative z-10 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em]">
-          <span className="text-[#8E8E93]">REVIEWING CASE FILE</span>
+          <div className="flex items-center gap-2.5">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to step 6"
+                className="inline-flex items-center text-[#8E8E93] transition-colors hover:text-white"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
+            <span className="text-[#8E8E93]">REVIEWING CASE FILE</span>
+          </div>
           <span
             className={`font-mono ${
               phase === 'ready' ? 'text-[#F59E0B]' : 'text-[#A1A1AA]'
@@ -194,24 +217,46 @@ export function DreadScreen({
           {/* Action area after 3s */}
           {phase === 'ready' && (
             <div className="fade-up mt-6 space-y-3 border-t border-white/[0.07] pt-5">
-              <button
-                type="button"
-                disabled={unlocking}
-                onClick={handleEnableAudio}
-                className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
-              >
-                <Volume2 className="h-4 w-4 shrink-0" />
-                <span>Face the officer</span>
-                <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-              </button>
+              {hasSavedVerdict && onViewVerdict ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onViewVerdict}
+                    className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
+                  >
+                    <span>View officer flag</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="block w-full py-1.5 text-center text-[12.5px] text-[#8E8E93] transition-colors hover:text-[#D4D4D8]"
+                  >
+                    Edit your answers
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={unlocking}
+                    onClick={handleEnableAudio}
+                    className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
+                  >
+                    <Volume2 className="h-4 w-4 shrink-0" />
+                    <span>Face the officer</span>
+                    <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  </button>
 
-              <button
-                type="button"
-                onClick={onEnterSilent}
-                className="block w-full py-1.5 text-center text-[12.5px] text-[#8E8E93] transition-colors hover:text-[#D4D4D8]"
-              >
-                Can&apos;t talk right now? Switch to silent typing
-              </button>
+                  <button
+                    type="button"
+                    onClick={onEnterSilent}
+                    className="block w-full py-1.5 text-center text-[12.5px] text-[#8E8E93] transition-colors hover:text-[#D4D4D8]"
+                  >
+                    Can&apos;t talk right now? Switch to silent typing
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

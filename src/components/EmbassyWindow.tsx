@@ -59,9 +59,12 @@ interface EmbassyWindowProps {
   inputMode: InputMode;
   audioPlayer: EmbassyAudioPlayer;
   paidState?: PaidTurnState | null;
+  initialFreeTurn?: 1 | 2 | 3;
+  initialFreeTurns?: FreeTurnResult[];
   frozen?: boolean;
   overlay?: ReactNode;
   onInputModeChange: (next: InputMode) => void;
+  onFreeProgressChange?: (turns: FreeTurnResult[], nextTurn: 1 | 2 | 3) => void;
   onFreeze?: (turns: FreeTurnResult[], cutOff: CutOffDecision) => void;
   onPaidComplete?: (verdict: VerdictReport, sessionId: string) => void;
 }
@@ -72,14 +75,17 @@ export function EmbassyWindow({
   inputMode,
   audioPlayer,
   paidState,
+  initialFreeTurn = 1,
+  initialFreeTurns = [],
   frozen = false,
   overlay,
   onInputModeChange,
+  onFreeProgressChange,
   onFreeze,
   onPaidComplete,
 }: EmbassyWindowProps) {
-  const [freeTurn, setFreeTurn] = useState<1 | 2 | 3>(1);
-  const [freeResults, setFreeResults] = useState<FreeTurnResult[]>([]);
+  const [freeTurn, setFreeTurn] = useState<1 | 2 | 3>(initialFreeTurn);
+  const [freeResults, setFreeResults] = useState<FreeTurnResult[]>(initialFreeTurns);
 
   const [paidTurn, setPaidTurn] = useState<number>(paidState?.turn ?? 4);
   const [paidOfficerText, setPaidOfficerText] = useState<string>(paidState?.officerText ?? '');
@@ -331,6 +337,8 @@ export function EmbassyWindow({
       setFreeResults(updated);
 
       if (freeTurn < 3) {
+        const nextTurn: 1 | 2 | 3 = freeTurn === 1 ? 2 : 3;
+        onFreeProgressChange?.(updated, nextTurn);
         setReviewing(true);
         if (!muted) {
           void audioPlayer.playKeyboardFx();
@@ -339,7 +347,7 @@ export function EmbassyWindow({
           if (!mountedRef.current) return;
           setReviewing(false);
           setTypedText('');
-          setFreeTurn((prev) => (prev === 1 ? 2 : 3));
+          setFreeTurn(nextTurn);
         }, 1250);
         return;
       }
@@ -387,7 +395,7 @@ export function EmbassyWindow({
 
       onFreeze?.(updated, decision);
     },
-    [freeResults, freeTurn, muted, audioPlayer, onFreeze, resetSilentClock],
+    [freeResults, freeTurn, muted, audioPlayer, onFreeProgressChange, onFreeze, resetSilentClock],
   );
 
   // Stop voice recording and process result

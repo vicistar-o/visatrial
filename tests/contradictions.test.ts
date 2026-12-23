@@ -199,7 +199,7 @@ describe('inAppBrowser detection & URL round-trip', () => {
 
     const encoded = encodeIntakeToUrl(profile);
     const search = encoded.startsWith('?') ? encoded : new URL(encoded).search;
-    expect(search).toContain('p=');
+    expect(search).toContain('vt=');
     expect(decodeIntakeFromUrl(search)).toEqual(profile);
   });
 

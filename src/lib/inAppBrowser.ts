@@ -128,11 +128,11 @@ export function encodeIntakeToUrl(intake: IntakeProfile): string {
   const encoded = bytesToBase64Url(utf8Bytes);
 
   if (typeof window === 'undefined') {
-    return `?p=${encodeURIComponent(encoded)}`;
+    return `?vt=${encodeURIComponent(encoded)}`;
   }
 
-  const url = new URL(window.location.href);
-  url.searchParams.set('p', encoded);
+  const url = new URL('/', window.location.origin);
+  url.searchParams.set('vt', encoded);
   return url.toString();
 }
 
@@ -189,7 +189,7 @@ export function decodeIntakeFromUrl(search?: string): IntakeProfile | null {
       return null;
     }
     const params = new URLSearchParams(query);
-    const raw = params.get('p');
+    const raw = params.get('vt') || params.get('p');
     if (!raw) {
       return null;
     }

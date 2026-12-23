@@ -35,9 +35,11 @@ import {
   verifyPayment,
 } from '../lib/api';
 import {
+  clearPendingPayment,
+  clearUserEmail,
   getOrCreateAnonymousSessionId,
   getRefCode,
-  saveUserEmail,
+  savePendingPayment,
 } from '../lib/storage';
 import { LegalFooter } from './LegalFooter';
 import { SlipCardModal } from './SlipCardModal';
@@ -47,6 +49,9 @@ interface DashboardProps {
   intake: IntakeProfile | null;
   currency: CurrencyCode;
   geo: GeoPricing | null;
+  initialPendingRef?: string | null;
+  initialError?: string | null;
+  onCancelPending?: () => void;
   onCurrencyChange?: (currency: CurrencyCode) => void;
   onEmailChange: (email: string) => void;
   onBackHome: () => void;
@@ -84,6 +89,9 @@ export function Dashboard({
   intake,
   currency,
   geo,
+  initialPendingRef = null,
+  initialError = null,
+  onCancelPending,
   onEmailChange,
   onBackHome,
   onStartIntake,
@@ -92,7 +100,7 @@ export function Dashboard({
   const [loginEmail, setLoginEmail] = useState(email);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [magicSent, setMagicSent] = useState(false);
   const [sendingMagic, setSendingMagic] = useState(false);
   const [sentToEmail, setSentToEmail] = useState('');
@@ -102,7 +110,7 @@ export function Dashboard({
   const [inputMode, setInputMode] = useState<InputMode>('voice');
   const [starting, setStarting] = useState(false);
   const [buying, setBuying] = useState(false);
-  const [pendingRef, setPendingRef] = useState<string | null>(null);
+  const [pendingRef, setPendingRef] = useState<string | null>(initialPendingRef);
 
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -188,11 +196,13 @@ export function Dashboard({
   };
 
   const handleSignOut = () => {
-    saveUserEmail('');
+    clearUserEmail();
+    clearPendingPayment();
     onEmailChange('');
     setDashboard(null);
     setLoginEmail('');
     setSentToEmail('');
+    setPendingRef(null);
     setError(null);
     setMagicSent(false);
   };
@@ -249,6 +259,7 @@ export function Dashboard({
     try {
       const res = await verifyPayment(reference);
       if (res.verified) {
+        clearPendingPayment();
         setPendingRef(null);
         await loadData(res.user.email || email);
       } else {
@@ -276,6 +287,11 @@ export function Dashboard({
         refCode: getRefCode() ?? undefined,
       });
       setPendingRef(init.reference);
+      savePendingPayment({
+        pendingRef: init.reference,
+        email: userEmail,
+        plan: 'step2_full_training',
+      });
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
         window.location.href = init.checkoutUrl;
@@ -664,13 +680,27 @@ export function Dashboard({
                     </p>
                   )}
                   {pendingRef && !buying && (
-                    <button
-                      type="button"
-                      onClick={() => runVerify(pendingRef)}
-                      className="block w-full py-1 text-center text-[13px] font-medium text-amber-400 transition-colors hover:text-amber-300"
-                    >
-                      Already paid? Verify now
-                    </button>
+                    <div className="flex flex-col items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => runVerify(pendingRef)}
+                        className="block w-full rounded-xl border border-amber-500/35 bg-amber-500/10 py-2.5 text-center text-[13px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/15"
+                      >
+                        I already paid · Check again
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearPendingPayment();
+                          setPendingRef(null);
+                          setError(null);
+                          onCancelPending?.();
+                        }}
+                        className="text-[11.5px] text-[#636366] transition-colors hover:text-[#A1A1AA]"
+                      >
+                        Cancel pending check
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

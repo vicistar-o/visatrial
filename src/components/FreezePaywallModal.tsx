@@ -11,9 +11,11 @@ import { evaluateContradictions } from '../lib/contradictions';
 import { diagnoseFreezeTurn } from '../lib/routing';
 import { initPayment, submitLead, verifyPayment } from '../lib/api';
 import {
+  clearPendingPayment,
   getOrCreateAnonymousSessionId,
   getRefCode,
   ramAudioStore,
+  savePendingPayment,
   saveUserEmail,
 } from '../lib/storage';
 import type { EmbassyAudioPlayer } from '../lib/audioRecorder';
@@ -25,6 +27,12 @@ interface FreezePaywallModalProps {
   currency: CurrencyCode;
   initialEmail: string;
   audioPlayer: EmbassyAudioPlayer;
+  checkoutOpen?: boolean;
+  initialPendingRef?: string | null;
+  initialError?: string | null;
+  onCheckoutOpenChange?: (open: boolean) => void;
+  onCancelPending?: () => void;
+  onStartOver?: () => void;
   onCurrencyChange: (currency: CurrencyCode) => void;
   onPaid: (email: string, sessionId: string) => void;
 }
@@ -36,14 +44,29 @@ export function FreezePaywallModal({
   currency,
   initialEmail,
   audioPlayer,
+  checkoutOpen: controlledCheckoutOpen,
+  initialPendingRef = null,
+  initialError = null,
+  onCheckoutOpenChange,
+  onCancelPending,
+  onStartOver,
   onCurrencyChange,
   onPaid,
 }: FreezePaywallModalProps) {
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [internalCheckoutOpen, setInternalCheckoutOpen] = useState(false);
+  const checkoutOpen = controlledCheckoutOpen ?? internalCheckoutOpen;
+  const setCheckoutOpen = (open: boolean) => {
+    if (onCheckoutOpenChange) {
+      onCheckoutOpenChange(open);
+    } else {
+      setInternalCheckoutOpen(open);
+    }
+  };
+
   const [email, setEmail] = useState(initialEmail);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pendingRef, setPendingRef] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+  const [pendingRef, setPendingRef] = useState<string | null>(initialPendingRef);
   const [playingReplay, setPlayingReplay] = useState(false);
 
   // Save-for-later email lead flow (only on Freeze Card)
@@ -105,10 +128,11 @@ export function FreezePaywallModal({
       if (result.verified) {
         const verifiedEmail = result.user.email || email.trim().toLowerCase();
         saveUserEmail(verifiedEmail);
+        clearPendingPayment();
         setPendingRef(null);
         onPaid(verifiedEmail, result.sessionId);
       } else {
-        setError('Payment not confirmed yet. Tap verify again shortly.');
+        setError('Payment not confirmed yet. Tap below to check again shortly.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to verify payment.');
@@ -140,6 +164,11 @@ export function FreezePaywallModal({
       });
 
       setPendingRef(init.reference);
+      savePendingPayment({
+        pendingRef: init.reference,
+        email: cleaned,
+        plan: 'step1_continue',
+      });
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
         window.location.href = init.checkoutUrl;
@@ -289,13 +318,27 @@ export function FreezePaywallModal({
             )}
 
             {pendingRef && !busy && (
-              <button
-                type="button"
-                onClick={() => runVerify(pendingRef)}
-                className="block w-full py-1 text-center text-[13px] font-medium text-amber-400 transition-colors hover:text-amber-300"
-              >
-                Already paid? Verify now
-              </button>
+              <div className="flex flex-col items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => runVerify(pendingRef)}
+                  className="block w-full rounded-xl border border-amber-500/35 bg-amber-500/10 py-2.5 text-center text-[13px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/15"
+                >
+                  I already paid · Check again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPendingPayment();
+                    setPendingRef(null);
+                    setError(null);
+                    onCancelPending?.();
+                  }}
+                  className="text-[11.5px] text-[#636366] transition-colors hover:text-[#A1A1AA]"
+                >
+                  Cancel pending check
+                </button>
+              </div>
             )}
           </form>
 
@@ -415,16 +458,30 @@ export function FreezePaywallModal({
         {/* Quiet Save-to-Email Escape Link */}
         <div className="mt-4 border-t border-white/[0.06] pt-3 text-center">
           {!leadOpen ? (
-            <button
-              type="button"
-              onClick={() => {
-                setLeadEmail(email);
-                setLeadOpen(true);
-              }}
-              className="text-[12px] text-[#636366] transition-colors hover:text-[#A1A1AA]"
-            >
-              Not ready? Email my risk file
-            </button>
+            <div className="flex items-center justify-center gap-3 text-[12px] text-[#636366]">
+              <button
+                type="button"
+                onClick={() => {
+                  setLeadEmail(email);
+                  setLeadOpen(true);
+                }}
+                className="transition-colors hover:text-[#A1A1AA]"
+              >
+                Not ready? Email my risk file
+              </button>
+              {onStartOver && (
+                <>
+                  <span className="text-[#27272A]">·</span>
+                  <button
+                    type="button"
+                    onClick={onStartOver}
+                    className="transition-colors hover:text-[#A1A1AA]"
+                  >
+                    Start a new test
+                  </button>
+                </>
+              )}
+            </div>
           ) : leadSaved ? (
             <p className="inline-flex items-center gap-1.5 text-[12px] text-[#10B981]">
               <Mail className="h-3.5 w-3.5" />

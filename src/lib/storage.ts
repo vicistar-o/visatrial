@@ -1,15 +1,53 @@
-import type { FreeTurnResult, IntakeProfile } from '../types/visatrial';
+import type {
+  CutOffDecision,
+  FreeTurnResult,
+  IntakeProfile,
+  PlanType,
+} from '../types/visatrial';
+
+export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const REF_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const PENDING_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const KEYS = {
   ANON_SESSION_ID: 'visatrial_anon_session_id',
   INTAKE: 'visatrial_intake',
+  INTAKE_DRAFT: 'visatrial_intake_draft',
   FREE_TRANSCRIPTS: 'visatrial_free_transcripts',
+  FREE_PROGRESS: 'visatrial_free_progress',
+  PENDING_PAYMENT: 'visatrial_pending_payment',
   REF_CODE: 'visatrial_ref_code',
   USER_EMAIL: 'visatrial_user_email',
   ACTIVE_SESSION_ID: 'visatrial_active_session_id',
   DASHBOARD_TOKEN: 'visatrial_dashboard_token',
   INPUT_MODE: 'visatrial_input_mode',
 } as const;
+
+export interface IntakeDraft {
+  step: number;
+  partial: Partial<IntakeProfile>;
+  updatedAt: number;
+}
+
+export interface FreeProgressState {
+  nextTurn: 1 | 2 | 3;
+  turns: FreeTurnResult[];
+  cutOff: CutOffDecision | null;
+  verdictReached: boolean;
+  updatedAt: number;
+}
+
+export interface PendingPaymentState {
+  pendingRef: string;
+  email: string;
+  plan: PlanType;
+  createdAt: number;
+}
+
+interface StoredRefCode {
+  code: string;
+  savedAt: number;
+}
 
 function safeGet(key: string): string | null {
   try {
@@ -44,6 +82,10 @@ function safeRemove(key: string): void {
   }
 }
 
+function isFresh(timestamp: number, ttlMs: number, now = Date.now()): boolean {
+  return Number.isFinite(timestamp) && timestamp > 0 && now - timestamp <= ttlMs;
+}
+
 function createRandomId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `anon_${crypto.randomUUID()}`;
@@ -63,19 +105,62 @@ export function getOrCreateAnonymousSessionId(): string {
 }
 
 export function saveIntake(intake: IntakeProfile): void {
-  safeSet(KEYS.INTAKE, JSON.stringify(intake));
+  safeSet(KEYS.INTAKE, JSON.stringify({ ...intake, _savedAt: Date.now() }));
 }
 
-export function loadIntake(): IntakeProfile | null {
+export function loadIntake(now = Date.now()): IntakeProfile | null {
   const raw = safeGet(KEYS.INTAKE);
   if (!raw) {
     return null;
   }
   try {
-    return JSON.parse(raw) as IntakeProfile;
+    const parsed = JSON.parse(raw) as IntakeProfile & { _savedAt?: number };
+    if (typeof parsed._savedAt === 'number' && !isFresh(parsed._savedAt, DRAFT_TTL_MS, now)) {
+      safeRemove(KEYS.INTAKE);
+      return null;
+    }
+    // Strip internal timestamp metadata before returning
+    const rest: Partial<IntakeProfile & { _savedAt?: number }> = { ...parsed };
+    delete rest._savedAt;
+    return rest as IntakeProfile;
   } catch {
     return null;
   }
+}
+
+export function saveIntakeDraft(step: number, partial: Partial<IntakeProfile>): void {
+  const payload: IntakeDraft = {
+    step: Math.min(6, Math.max(1, step)),
+    partial,
+    updatedAt: Date.now(),
+  };
+  safeSet(KEYS.INTAKE_DRAFT, JSON.stringify(payload));
+}
+
+export function loadIntakeDraft(now = Date.now()): IntakeDraft | null {
+  const raw = safeGet(KEYS.INTAKE_DRAFT);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as IntakeDraft;
+    if (!parsed || typeof parsed.step !== 'number' || typeof parsed.updatedAt !== 'number') {
+      safeRemove(KEYS.INTAKE_DRAFT);
+      return null;
+    }
+    if (!isFresh(parsed.updatedAt, DRAFT_TTL_MS, now)) {
+      safeRemove(KEYS.INTAKE_DRAFT);
+      return null;
+    }
+    return parsed;
+  } catch {
+    safeRemove(KEYS.INTAKE_DRAFT);
+    return null;
+  }
+}
+
+export function clearIntakeDraft(): void {
+  safeRemove(KEYS.INTAKE_DRAFT);
 }
 
 export function saveFreeTranscripts(turns: FreeTurnResult[]): void {
@@ -95,25 +180,135 @@ export function loadFreeTranscripts(): FreeTurnResult[] {
   }
 }
 
-export function captureRefCodeFromUrl(): string | null {
+export function saveFreeProgress(progress: Omit<FreeProgressState, 'updatedAt'>): void {
+  const payload: FreeProgressState = {
+    ...progress,
+    updatedAt: Date.now(),
+  };
+  safeSet(KEYS.FREE_PROGRESS, JSON.stringify(payload));
+  saveFreeTranscripts(progress.turns);
+}
+
+export function loadFreeProgress(now = Date.now()): FreeProgressState | null {
+  const raw = safeGet(KEYS.FREE_PROGRESS);
+  if (!raw) {
+    return null;
+  }
   try {
-    if (typeof window === 'undefined') {
-      return getRefCode();
+    const parsed = JSON.parse(raw) as FreeProgressState;
+    if (!parsed || typeof parsed.updatedAt !== 'number' || !Array.isArray(parsed.turns)) {
+      safeRemove(KEYS.FREE_PROGRESS);
+      return null;
     }
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get('ref')?.trim().toUpperCase();
-    if (raw && /^[A-Z0-9_-]{3,32}$/.test(raw)) {
-      safeSet(KEYS.REF_CODE, raw);
-      return raw;
+    if (!isFresh(parsed.updatedAt, DRAFT_TTL_MS, now)) {
+      safeRemove(KEYS.FREE_PROGRESS);
+      safeRemove(KEYS.FREE_TRANSCRIPTS);
+      return null;
+    }
+    return parsed;
+  } catch {
+    safeRemove(KEYS.FREE_PROGRESS);
+    return null;
+  }
+}
+
+// Strictly in-memory RAM-only audio store for unpaid Q1-Q3 turns.
+// Never persists unpaid audio to localStorage or any server.
+const ramBlobMap = new Map<number, Blob>();
+
+export const ramAudioStore = {
+  saveBlob(turn: number, blob: Blob): void {
+    ramBlobMap.set(turn, blob);
+  },
+  getBlob(turn: number): Blob | null {
+    return ramBlobMap.get(turn) ?? null;
+  },
+  hasBlob(turn: number): boolean {
+    return ramBlobMap.has(turn);
+  },
+  clearBlobs(): void {
+    ramBlobMap.clear();
+  },
+};
+
+export function clearFreeProgress(): void {
+  safeRemove(KEYS.FREE_PROGRESS);
+  safeRemove(KEYS.FREE_TRANSCRIPTS);
+  ramAudioStore.clearBlobs();
+}
+
+export function savePendingPayment(state: Omit<PendingPaymentState, 'createdAt'>): void {
+  const payload: PendingPaymentState = {
+    ...state,
+    email: state.email.trim().toLowerCase(),
+    createdAt: Date.now(),
+  };
+  safeSet(KEYS.PENDING_PAYMENT, JSON.stringify(payload));
+}
+
+export function loadPendingPayment(now = Date.now()): PendingPaymentState | null {
+  const raw = safeGet(KEYS.PENDING_PAYMENT);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as PendingPaymentState;
+    if (!parsed || !parsed.pendingRef || typeof parsed.createdAt !== 'number') {
+      safeRemove(KEYS.PENDING_PAYMENT);
+      return null;
+    }
+    if (!isFresh(parsed.createdAt, PENDING_PAYMENT_TTL_MS, now)) {
+      safeRemove(KEYS.PENDING_PAYMENT);
+      return null;
+    }
+    return parsed;
+  } catch {
+    safeRemove(KEYS.PENDING_PAYMENT);
+    return null;
+  }
+}
+
+export function clearPendingPayment(): void {
+  safeRemove(KEYS.PENDING_PAYMENT);
+}
+
+export function captureRefCodeFromUrl(now = Date.now()): { code: string | null; capturedNew: boolean } {
+  try {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get('ref')?.trim().toUpperCase();
+      if (raw && /^[A-Z0-9_-]{3,32}$/.test(raw)) {
+        const stored: StoredRefCode = { code: raw, savedAt: now };
+        safeSet(KEYS.REF_CODE, JSON.stringify(stored));
+        return { code: raw, capturedNew: true };
+      }
     }
   } catch {
     // ignore
   }
-  return getRefCode();
+  return { code: getRefCode(now), capturedNew: false };
 }
 
-export function getRefCode(): string | null {
-  return safeGet(KEYS.REF_CODE);
+export function getRefCode(now = Date.now()): string | null {
+  const raw = safeGet(KEYS.REF_CODE);
+  if (!raw) {
+    return null;
+  }
+  // Support legacy plain-string ref code cleanly
+  if (!raw.startsWith('{')) {
+    return /^[A-Z0-9_-]{3,32}$/.test(raw) ? raw : null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as StoredRefCode;
+    if (!parsed.code || typeof parsed.savedAt !== 'number' || !isFresh(parsed.savedAt, REF_TTL_MS, now)) {
+      safeRemove(KEYS.REF_CODE);
+      return null;
+    }
+    return parsed.code;
+  } catch {
+    safeRemove(KEYS.REF_CODE);
+    return null;
+  }
 }
 
 export function saveUserEmail(email: string): void {
@@ -121,6 +316,10 @@ export function saveUserEmail(email: string): void {
   if (normalized) {
     safeSet(KEYS.USER_EMAIL, normalized);
   }
+}
+
+export function clearUserEmail(): void {
+  safeRemove(KEYS.USER_EMAIL);
 }
 
 export function loadUserEmail(): string | null {
@@ -156,27 +355,17 @@ export function loadDashboardToken(): string | null {
   return safeGet(KEYS.DASHBOARD_TOKEN);
 }
 
-// Strictly in-memory RAM-only audio store for unpaid Q1-Q3 turns.
-// Never persists unpaid audio to localStorage or any server.
-const ramBlobMap = new Map<number, Blob>();
-
-export const ramAudioStore = {
-  saveBlob(turn: number, blob: Blob): void {
-    ramBlobMap.set(turn, blob);
-  },
-  getBlob(turn: number): Blob | null {
-    return ramBlobMap.get(turn) ?? null;
-  },
-  hasBlob(turn: number): boolean {
-    return ramBlobMap.has(turn);
-  },
-  clearBlobs(): void {
-    ramBlobMap.clear();
-  },
-};
-
 export function clearActiveSession(): void {
   safeRemove(KEYS.ACTIVE_SESSION_ID);
+  safeRemove(KEYS.FREE_TRANSCRIPTS);
+  safeRemove(KEYS.FREE_PROGRESS);
+  ramAudioStore.clearBlobs();
+}
+
+export function resetFreeFunnel(): void {
+  safeRemove(KEYS.INTAKE);
+  safeRemove(KEYS.INTAKE_DRAFT);
+  safeRemove(KEYS.FREE_PROGRESS);
   safeRemove(KEYS.FREE_TRANSCRIPTS);
   ramAudioStore.clearBlobs();
 }

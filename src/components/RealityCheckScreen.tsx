@@ -8,7 +8,12 @@ import {
   type VerdictReport,
 } from '../types/visatrial';
 import { initPayment, verifyPayment } from '../lib/api';
-import { getOrCreateAnonymousSessionId, getRefCode } from '../lib/storage';
+import {
+  clearPendingPayment,
+  getOrCreateAnonymousSessionId,
+  getRefCode,
+  savePendingPayment,
+} from '../lib/storage';
 
 declare global {
   interface Window {
@@ -69,6 +74,7 @@ export function RealityCheckScreen({
     try {
       const verified = await verifyPayment(reference);
       if (verified.verified) {
+        clearPendingPayment();
         setPendingRef(null);
         onUpgraded(verified.user.email || email);
       } else {
@@ -102,6 +108,11 @@ export function RealityCheckScreen({
       });
 
       setPendingRef(init.reference);
+      savePendingPayment({
+        pendingRef: init.reference,
+        email: email.trim().toLowerCase(),
+        plan: 'step2_full_training',
+      });
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
         window.location.href = init.checkoutUrl;
