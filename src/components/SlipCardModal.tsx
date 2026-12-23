@@ -7,40 +7,55 @@ interface SlipCardModalProps {
   open: boolean;
   onClose: () => void;
   statusLabel: string;
+  stampLine1?: string;
+  stampLine2?: string;
   score: number;
   verdictType: 'refused' | 'borderline' | 'approved';
   visaType: VisaType;
   flagLine: string;
   hesitationSeconds?: number;
   dateLabel?: string;
+  referralCode?: string;
 }
 
 export function SlipCardModal({
   open,
   onClose,
   statusLabel,
+  stampLine1,
+  stampLine2,
   score,
   verdictType,
   visaType,
   flagLine,
   hesitationSeconds,
   dateLabel,
+  referralCode,
 }: SlipCardModalProps) {
-  const [blob, setBlob] = useState<Blob | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const slipKey = `${statusLabel}|${stampLine1 ?? ''}|${stampLine2 ?? ''}|${score}|${verdictType}|${visaType}|${flagLine}|${hesitationSeconds ?? ''}|${dateLabel ?? ''}`;
+  const [generated, setGenerated] = useState<{
+    key: string;
+    blob: Blob | null;
+    previewUrl: string | null;
+    error: string | null;
+  } | null>(null);
   const [sharing, setSharing] = useState(false);
+
+  const active = generated?.key === slipKey ? generated : null;
+  const blob = active?.blob ?? null;
+  const previewUrl = active?.previewUrl ?? null;
+  const error = active?.error ?? null;
 
   useEffect(() => {
     if (!open) return;
 
     let cancelled = false;
     let createdUrl: string | null = null;
-    setBlob(null);
-    setError(null);
 
     generateVerdictSlipPng({
       statusLabel,
+      stampLine1,
+      stampLine2,
       score,
       verdictType,
       visaType,
@@ -48,15 +63,24 @@ export function SlipCardModal({
       hesitationSeconds,
       dateLabel,
     })
-      .then((generated) => {
+      .then((nextBlob) => {
         if (cancelled) return;
-        createdUrl = URL.createObjectURL(generated);
-        setBlob(generated);
-        setPreviewUrl(createdUrl);
+        createdUrl = URL.createObjectURL(nextBlob);
+        setGenerated({
+          key: slipKey,
+          blob: nextBlob,
+          previewUrl: createdUrl,
+          error: null,
+        });
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Unable to generate slip.');
+        setGenerated({
+          key: slipKey,
+          blob: null,
+          previewUrl: null,
+          error: err instanceof Error ? err.message : 'Unable to generate slip.',
+        });
       });
 
     return () => {
@@ -65,26 +89,26 @@ export function SlipCardModal({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [open, statusLabel, score, verdictType, visaType, flagLine, hesitationSeconds, dateLabel]);
+  }, [open, slipKey, statusLabel, stampLine1, stampLine2, score, verdictType, visaType, flagLine, hesitationSeconds, dateLabel]);
 
   if (!open) return null;
 
   const filename = `visatrial-${visaType}-${score}.png`;
 
-  const handleDownload = () => {
-    if (!blob) return;
-    downloadBlob(blob, filename);
-  };
-
-  const handleShare = async () => {
+  const handleSaveOrShare = async () => {
     if (!blob) return;
     setSharing(true);
     try {
       const file = new File([blob], filename, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] }) &&
+        typeof navigator.share === 'function'
+      ) {
         await navigator.share({
           files: [file],
-          title: 'VisaTrial — Window #4 Verdict Slip',
+          title: 'VisaTrial · Window #4 Verdict Slip',
           text: `Readiness Score: ${score}/100 (${statusLabel})`,
         });
       } else {
@@ -97,68 +121,68 @@ export function SlipCardModal({
     }
   };
 
-  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
   return (
     <div
-      className="frosted-modal fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="9:16 Verdict Slip Preview"
+      aria-label="Verdict Slip Preview"
     >
-      <div className="fade-up flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-lg border border-[#1E2530] bg-[#11151C] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#1E2530] px-4 py-3">
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#E6EDF3]">
-            9:16 VERDICT SLIP
+      <div className="fade-up flex max-h-[92dvh] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#101013] font-sans shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3.5">
+          <span className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#F5F5F7]">
+            VERDICT SLIP
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[#8B949E] transition-colors hover:bg-[#181E27] hover:text-[#E6EDF3]"
+            className="rounded-lg p-1 text-[#8E8E93] transition-colors hover:bg-white/[0.06] hover:text-white"
             aria-label="Close slip preview"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex flex-1 items-center justify-center overflow-y-auto bg-[#090B0E] p-4">
+        <div className="flex flex-1 items-center justify-center overflow-y-auto bg-[#050507] p-4">
           {error ? (
-            <p className="font-mono text-xs text-[#DC2626]">{error}</p>
+            <p className="text-xs text-[#EF4444]">{error}</p>
           ) : !previewUrl ? (
-            <div className="flex flex-col items-center gap-2 py-12 font-mono text-xs text-[#8B949E]">
+            <div className="flex flex-col items-center gap-2 py-12 text-xs text-[#8E8E93]">
               <Loader2 className="h-5 w-5 animate-spin" />
-              <span>Rendering 1080×1920 slip...</span>
+              <span>Preparing verdict slip...</span>
             </div>
           ) : (
             <img
               src={previewUrl}
-              alt="VisaTrial 9:16 Verdict Slip"
-              className="max-h-[60dvh] w-auto rounded border border-[#1E2530] object-contain shadow-lg"
+              alt="VisaTrial Verdict Slip"
+              className="max-h-[60dvh] w-auto rounded-xl border border-white/[0.08] object-contain shadow-lg"
             />
           )}
         </div>
 
-        <div className="flex gap-2.5 border-t border-[#1E2530] p-4">
+        <div className="space-y-2.5 border-t border-white/[0.08] p-4">
           <button
             type="button"
-            disabled={!blob}
-            onClick={handleDownload}
-            className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-4 py-2.5 text-[13px] font-semibold text-[#090B0E] transition-colors hover:bg-white disabled:opacity-40"
+            disabled={!blob || sharing}
+            onClick={handleSaveOrShare}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[14.5px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-40"
           >
             <Download className="h-4 w-4" />
-            <span>Download PNG</span>
+            <span>Save image</span>
           </button>
 
-          {canNativeShare && (
-            <button
-              type="button"
-              disabled={!blob || sharing}
-              onClick={handleShare}
-              className="flex items-center justify-center gap-2 rounded-md border border-[#1E2530] bg-[#181E27] px-4 py-2.5 text-[13px] font-medium text-[#E6EDF3] transition-colors hover:border-[#8B949E]/50 disabled:opacity-40"
+          {verdictType === 'approved' && referralCode && (
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `I just scored ${score}/100 (Approved) on VisaTrial's US Embassy Window #4 simulator. Test yourself before your interview: https://visatrial.com/?ref=${referralCode}`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 text-[13.5px] font-semibold text-[#10B981] transition-colors hover:bg-emerald-500/15"
             >
               <Share2 className="h-4 w-4" />
-              <span>Share</span>
-            </button>
+              <span>Share to WhatsApp · Earn 25%</span>
+            </a>
           )}
         </div>
       </div>

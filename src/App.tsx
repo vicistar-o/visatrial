@@ -9,9 +9,9 @@ import type {
   IntakeProfile,
   VerdictReport,
 } from './types/visatrial';
-import { fetchGeoPricing, fetchInterviewSession, resumeQ4 } from './lib/api';
+import { fetchGeoPricing, fetchInterviewSession, resumeQ4, verifyMagicLink } from './lib/api';
 import { EmbassyAudioPlayer } from './lib/audioRecorder';
-import { decodeIntakeFromUrl } from './lib/inAppBrowser';
+import { decodeIntakeFromUrl, type InAppBrowserInfo } from './lib/inAppBrowser';
 import {
   captureRefCodeFromUrl,
   clearActiveSession,
@@ -48,15 +48,23 @@ type AppScreen =
 export function App() {
   const audioPlayer = useMemo(() => new EmbassyAudioPlayer(), []);
 
-  const [screen, setScreen] = useState<AppScreen>('landing');
-  const [intake, setIntake] = useState<IntakeProfile | null>(() => loadIntake());
+  const initialDecodedIntake = useMemo(() => decodeIntakeFromUrl(), []);
+
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    initialDecodedIntake ? 'dread' : 'landing',
+  );
+  const [intake, setIntake] = useState<IntakeProfile | null>(
+    () => initialDecodedIntake ?? loadIntake(),
+  );
   const [geo, setGeo] = useState<GeoPricing | null>(null);
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [email, setEmail] = useState<string>(() => loadUserEmail() ?? '');
   const [inputMode, setInputMode] = useState<InputMode>('voice');
 
-  const [inAppAppName, setInAppAppName] = useState<'TikTok' | 'Instagram' | 'Facebook' | null>(null);
-  const [inAppDismissed, setInAppDismissed] = useState(false);
+  const [micGateInfo, setMicGateInfo] = useState<InAppBrowserInfo>({
+    isInApp: false,
+    appName: null,
+  });
 
   const [freeTurns, setFreeTurns] = useState<FreeTurnResult[]>([]);
   const [cutOff, setCutOff] = useState<CutOffDecision | null>(null);
@@ -83,15 +91,33 @@ export function App() {
         // Leave USD default if geo fails.
       });
 
-    const decoded = decodeIntakeFromUrl();
-    if (decoded) {
-      saveIntake(decoded);
-      setIntake(decoded);
-      setScreen('dread');
+    if (initialDecodedIntake) {
+      saveIntake(initialDecodedIntake);
       return;
     }
 
     const params = new URLSearchParams(window.location.search);
+    const magicEmail = params.get('email');
+    const magicToken = params.get('token');
+    if (magicEmail && magicToken) {
+      verifyMagicLink(magicEmail, magicToken)
+        .then((res) => {
+          if (res.verified && res.email) {
+            saveUserEmail(res.email);
+            setEmail(res.email);
+            setScreen('dashboard');
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('email');
+            cleanUrl.searchParams.delete('token');
+            window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+          }
+        })
+        .catch(() => {
+          // Ignore expired or invalid magic link.
+        });
+      return;
+    }
+
     const sessionParam = params.get('session') || loadActiveSessionId();
     const storedEmail = loadUserEmail() ?? undefined;
 
@@ -124,7 +150,7 @@ export function App() {
           // Ignore invalid/expired session query parameter.
         });
     }
-  }, []);
+  }, [initialDecodedIntake]);
 
   const handleIntakeComplete = useCallback(
     (nextIntake: IntakeProfile) => {
@@ -227,9 +253,8 @@ export function App() {
     return (
       <DreadScreen
         intake={intake}
-        inAppDismissed={inAppDismissed}
-        onInAppDetected={(appName) => {
-          setInAppAppName(appName);
+        onMicBlocked={(info) => {
+          setMicGateInfo(info);
           setScreen('in_app_gate');
         }}
         onEnterVoice={() => {
@@ -247,11 +272,15 @@ export function App() {
   if (screen === 'in_app_gate' && intake) {
     return (
       <InAppBrowserGate
-        appName={inAppAppName}
+        isInApp={micGateInfo.isInApp}
+        appName={micGateInfo.appName}
         intake={intake}
         onContinueSilent={() => {
-          setInAppDismissed(true);
           setInputMode('silent');
+          setScreen('window_free');
+        }}
+        onRetryVoice={() => {
+          setInputMode('voice');
           setScreen('window_free');
         }}
       />
@@ -312,6 +341,7 @@ export function App() {
   if (screen === 'window_paid' && intake && paidState) {
     return (
       <EmbassyWindow
+        key={paidState.sessionId}
         mode="paid"
         intake={intake}
         inputMode={inputMode}

@@ -54,7 +54,7 @@ async function parseError(response: Response): Promise<ApiError> {
   }
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+async function requestJson<T>(url: string, init?: Parameters<typeof fetch>[1]): Promise<T> {
   const response = await fetch(url, init);
   if (!response.ok) {
     throw await parseError(response);
@@ -205,4 +205,13 @@ export function requestMagicLink(email: string): Promise<{ ok: boolean; token?: 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
   });
+}
+
+export function verifyMagicLink(
+  email: string,
+  token: string,
+): Promise<{ verified: boolean; email?: string }> {
+  return requestJson<{ verified: boolean; email?: string }>(
+    `/api/auth/verify-magic?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`,
+  );
 }

@@ -7,7 +7,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'UNEMPLOYED_SELF_FUNDED',
       flagTitle: 'FUNDING CONTRADICTION DETECTED',
       flagDetail:
-        'Your file claims you are self-funding this trip while currently unemployed or studying. Officers immediately flag unexplained funds as high-risk for unauthorized work or borrowed bank statements.',
+        'Claiming self-funding while unemployed or studying triggers instant source-of-funds scrutiny.',
       severity: 'critical',
       dreadFlags: [
         'Self-funded status contradicts unemployed / student profile',
@@ -23,7 +23,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'PRIOR_REFUSAL',
       flagTitle: 'PRIOR REFUSAL ON FILE',
       flagDetail:
-        'Officers see your previous refusal before you step up to the glass. Repeating the same story without clear, verifiable changes since last time almost guarantees a second 214(b) denial.',
+        'Officers see your prior refusal before you speak. Without clear proof of what changed, they default to refusing again.',
       severity: 'critical',
       dreadFlags: [
         'Prior visa refusal visible on consular screen at Window #4',
@@ -43,7 +43,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'TRIPLE_214B',
       flagTitle: 'TRIPLE 214(B) RISK STACK',
       flagDetail:
-        'Young and unmarried, no international travel history, and a relative paying for the trip is the single toughest combination at the window. Officers treat all three together as strong incentive to overstay.',
+        'Young, unmarried, no travel history, and a relative paying is the toughest 214(b) stack at the window.',
       severity: 'critical',
       dreadFlags: [
         'Single under 30 with no prior international exit/return record',
@@ -63,7 +63,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'STRONG_PROFILE_SCRUTINY',
       flagTitle: 'OVERSTAY SCRUTINY ACTIVE',
       flagDetail:
-        'Your paper profile is strong—established career, family ties, and prior Western travel. At the window, officers skip the basics and test whether your verbal answers sound rehearsed, vague, or inconsistent with your DS-160.',
+        'Your paper profile is strong, so officers skip basics and test whether your answers sound vague or rehearsed.',
       severity: 'elevated',
       dreadFlags: [
         'Strong paper ties do not prevent sudden 214(b) verbal refusals',
@@ -79,7 +79,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
     return {
       code: 'F1_SPONSOR_SCRUTINY',
       flagTitle: 'F-1 FUNDING & ROI SCRUTINY',
-      flagDetail: `Officers frequently challenge F-1 applicants funded by ${sponsorLabel} on two points: whether the sponsor can sustain full tuition without draining life savings, and why a US degree justifies the cost over local options.`,
+      flagDetail: `Officers press F-1 applicants funded by ${sponsorLabel} on financial capacity and why a US degree justifies the cost.`,
       severity: 'high',
       dreadFlags: [
         `F-1 tuition burden tied to ${sponsorLabel} income verification`,
@@ -95,7 +95,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'THIN_EMPLOYMENT_TIES',
       flagTitle: 'WEAK EMPLOYMENT ANCHOR',
       flagDetail:
-        'Without active full-time employment, officers lean heavily on academic progress, concrete return dates, and sponsor credibility to rule out unlawful overstay.',
+        'Without full-time employment, officers scrutinize your return timeline and sponsor credibility closely.',
       severity: 'high',
       dreadFlags: [
         'Limited active payroll ties back home',
@@ -110,7 +110,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'NO_TRAVEL_HISTORY',
       flagTitle: 'NO PRIOR TRAVEL RECORD',
       flagDetail:
-        'With a blank passport, the officer has no past proof that you leave foreign countries on time. Your answers have to be unusually crisp and specific about your return obligation.',
+        'With a blank passport, you have no past proof of leaving on time. Your return obligation has to be airtight.',
       severity: 'high',
       dreadFlags: [
         'Blank travel history — zero prior visa compliance data',
@@ -125,7 +125,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'RELATIVE_SPONSOR_FLAG',
       flagTitle: 'US-BASED / RELATIVE FUNDING FLAG',
       flagDetail:
-        'Whenever a relative or friend foots the bill, officers question both the real reason they are paying and whether you have a built-in safety net to stay illegally.',
+        'When a relative or friend pays, officers question why they are paying and whether you have a safety net to stay.',
       severity: 'high',
       dreadFlags: [
         'Third-party sponsor creates perceived financial incentive to stay',
@@ -140,7 +140,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
       code: 'ORG_SPONSOR_SCRUTINY',
       flagTitle: 'SPONSORSHIP SELECTION CHECK',
       flagDetail:
-        'Institutional funding helps, but officers quickly refuse applicants who cannot explain in 15 seconds why the organization chose them and what exact role awaits them upon return.',
+        'Officers quickly refuse sponsored applicants who cannot explain in 15 seconds why they were selected and what role awaits them home.',
       severity: 'elevated',
       dreadFlags: [
         'Expect rapid-fire probing on selection criteria and program agenda',
@@ -164,7 +164,7 @@ export function evaluateContradictions(intake: IntakeProfile): ContradictionFlag
     code: 'GENERAL_214B',
     flagTitle: 'STANDARD 214(B) PRESUMPTION',
     flagDetail:
-      'Under U.S. immigration law, every non-immigrant applicant starts legally presumed to be an intending immigrant. You have roughly two minutes at the window to overcome that presumption with short, credible answers.',
+      'Every applicant starts legally presumed to be an intending immigrant. You have under two minutes to overcome that presumption.',
     severity: 'elevated',
     dreadFlags: [
       tenureFlag,

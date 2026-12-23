@@ -15,38 +15,38 @@ Generated via headless Chromium script (`scripts/capture-mobile-screenshots.py`)
 | 7 | [Intake 5/6 — Appointment Date](#7-07-intake-5-appointment) | Entry & Intake |
 | 8 | [Intake 6/6 — Stakes](#8-08-intake-6-stakes) | Entry & Intake |
 | 9 | [Dread Screen — Scanning](#9-09-dread-scanning) | Pre-Interview |
-| 10 | [Dread Screen — Ready at Booth 4](#10-10-dread-ready) | Pre-Interview |
+| 10 | [Dread Screen — Ready at Window 4](#10-10-dread-ready) | Pre-Interview |
 | 11 | [Window #4 — Free Q1 (Voice Mode)](#11-11-window-free-q1-voice) | Window #4 Free Stage |
 | 12 | [Window #4 — Free Q1 (Silent + Hesitation Warning)](#12-12-window-free-q1-silent-hesitation) | Window #4 Free Stage |
 | 13 | [Window #4 — Free Q2 (Prior Refusal Attack)](#13-13-window-free-q2-prior-refusal) | Window #4 Free Stage |
 | 14 | [Window #4 — Free Q3 (F-1 Return Trap)](#14-14-window-free-q3-return-trap) | Window #4 Free Stage |
-| 15 | [Freeze Paywall Modal ($4.99 USD)](#15-15-freeze-paywall-usd) | Conversion & Paywall |
-| 16 | [Freeze Paywall Modal (₦4,900 NGN)](#16-16-freeze-paywall-ngn) | Conversion & Paywall |
-| 17 | [Freeze Paywall Modal — Save Risk File Exit](#17-17-freeze-paywall-lead-exit) | Conversion & Paywall |
-| 18 | [TikTok In-App Browser Gate](#18-18-in-app-browser-gate) | Pre-Interview |
+| 15 | [Freeze Paywall Card ($4.99 USD)](#15-15-freeze-paywall-usd) | Conversion & Paywall |
+| 16 | [Freeze Paywall — Save Risk File Exit](#16-17-freeze-paywall-lead-exit) | Conversion & Paywall |
+| 17 | [Checkout Bottom Sheet (₦4,900 NGN)](#17-16-freeze-paywall-ngn) | Conversion & Paywall |
+| 18 | [In-App Browser / Mic Gate (TikTok)](#18-18-in-app-browser-gate) | Pre-Interview |
 | 19 | [Window #4 — Paid Live Q4 Resume](#19-19-window-paid-q4) | Paid Interview & Debrief |
 | 20 | [Corrections Report — Refused 214(b) (46/100)](#20-20-corrections-report-refused) | Paid Interview & Debrief |
-| 21 | [9:16 Verdict Slip Modal (Refused)](#21-21-slip-card-modal-refused) | Paid Interview & Debrief |
+| 21 | [Verdict Slip Modal (Refused)](#21-21-slip-card-modal-refused) | Paid Interview & Debrief |
 | 22 | [Reality Check — "Honestly? No." (< 75)](#22-22-reality-check-no) | Paid Interview & Debrief |
-| 23 | [Corrections Report — Approved (91/100)](#23-23-corrections-report-approved) | Paid Interview & Debrief |
+| 23 | [Corrections Report — Passed Standard (91/100)](#23-23-corrections-report-approved) | Paid Interview & Debrief |
 | 24 | [Reality Check — "Not yet." (>= 75)](#24-24-reality-check-not-yet) | Paid Interview & Debrief |
-| 25 | [Dashboard — Signed-Out Lookup](#25-25-dashboard-signed-out) | Dashboard & Referrals |
+| 25 | [Dashboard — Sign In (Magic Link)](#25-25-dashboard-signed-out) | Dashboard & Referrals |
 | 26 | [Dashboard — Populated (Full View)](#26-26-dashboard-populated) | Dashboard & Referrals |
-| 27 | [9:16 Verdict Slip Modal (Approved)](#27-27-slip-card-modal-approved) | Dashboard & Referrals |
+| 27 | [Verdict Slip Modal (Approved + WhatsApp Flex)](#27-27-slip-card-modal-approved) | Dashboard & Referrals |
 
 ## Entry & Intake
 
 <a id="1-01-landing"></a>
 ### 1. Landing Page
 
-Cold consular terminal hero, live 2026 refusal rate ticker, Window #4 preview card, and primary CTA.
+Pure OLED hero, 2026 refusal-rate ticker with fade masks, live intercom preview card, and single-screen mobile fit.
 
 ![Landing Page](./docs/mobile_screenshots/01_landing.png)
 
 <a id="2-02-intake-1-visa-type"></a>
 ### 2. Intake 1/6 — Visa Type
 
-F-1 Student, B1/B2 Visitor/Business, J-1 Exchange (no H-1B in v1).
+F-1 Student, B1/B2 Visitor/Business, J-1 Exchange with tactile OLED cards and class tags.
 
 ![Intake 1/6 — Visa Type](./docs/mobile_screenshots/02_intake_1_visa_type.png)
 
@@ -60,35 +60,35 @@ Asks prior refusal status before sponsor selection.
 <a id="4-04-intake-2-refusal-flash"></a>
 ### 4. Intake 2/6 — Scrutiny Mode Flash
 
-Red RE-APPLICATION SCRUTINY MODE ACTIVATED flash after tapping Yes.
+Crimson highlight and pulsing dot alert before auto-advancing.
 
 ![Intake 2/6 — Scrutiny Mode Flash](./docs/mobile_screenshots/04_intake_2_refusal_flash.png)
 
 <a id="5-05-intake-3-sponsor"></a>
 ### 5. Intake 3/6 — Sponsor
 
-Myself, Parents, Relative / Friend, Scholarship / Company.
+Dynamic visa-aware headline with dot-separated OLED sponsor cards.
 
 ![Intake 3/6 — Sponsor](./docs/mobile_screenshots/05_intake_3_sponsor.png)
 
 <a id="6-06-intake-4-home-ties"></a>
 ### 6. Intake 4/6 — Home Ties
 
-Three chip groups selected: marital status, work status, and travel history.
+All 3 chip groups start unselected; Continue unlocks after selecting one in each row.
 
 ![Intake 4/6 — Home Ties](./docs/mobile_screenshots/06_intake_4_home_ties.png)
 
 <a id="7-07-intake-5-appointment"></a>
 ### 7. Intake 5/6 — Appointment Date
 
-Real urgency deadline selector mirrored at paywall.
+Clean single-line OLED cards with subtle right-edge urgency tags.
 
 ![Intake 5/6 — Appointment Date](./docs/mobile_screenshots/07_intake_5_appointment.png)
 
 <a id="8-08-intake-6-stakes"></a>
 ### 8. Intake 6/6 — Stakes
 
-Money already spent ($535+) and biggest fear mirrored in the freeze modal.
+Visa-adapted stakes chips and biggest fear mirrored in the freeze modal.
 
 ![Intake 6/6 — Stakes](./docs/mobile_screenshots/08_intake_6_stakes.png)
 
@@ -97,140 +97,140 @@ Money already spent ($535+) and biggest fear mirrored in the freeze modal.
 <a id="9-09-dread-scanning"></a>
 ### 9. Dread Screen — Scanning
 
-Animated 3-second consular file compilation with progressive red scan sweep and 214(b) flags.
+Animated 3-second case file review with explicit refusal rate and pulsing status dots.
 
 ![Dread Screen — Scanning](./docs/mobile_screenshots/09_dread_scanning.png)
 
 <a id="10-10-dread-ready"></a>
-### 10. Dread Screen — Ready at Booth 4
+### 10. Dread Screen — Ready at Window 4
 
-All 3 flags revealed, mandatory audio-unlock CTA, and Silent Typing Mode link.
+All 3 flags revealed, single-line audio-unlock CTA, and quiet silent typing option.
 
-![Dread Screen — Ready at Booth 4](./docs/mobile_screenshots/10_dread_ready.png)
+![Dread Screen — Ready at Window 4](./docs/mobile_screenshots/10_dread_ready.png)
 
 <a id="11-18-in-app-browser-gate"></a>
-### 11. TikTok In-App Browser Gate
+### 11. In-App Browser / Mic Gate (TikTok)
 
-Detects TikTok/Instagram/Facebook webview after intake and offers link copy (?p= dossier preserved) or Silent Typing Mode.
+Only triggers after getUserMedia fails; prioritizes Continue in Typing Mode with dynamic host detection.
 
-![TikTok In-App Browser Gate](./docs/mobile_screenshots/18_in_app_browser_gate.png)
+![In-App Browser / Mic Gate (TikTok)](./docs/mobile_screenshots/18_in_app_browser_gate.png)
 
 ## Window #4 Free Stage
 
 <a id="12-11-window-free-q1-voice"></a>
 ### 12. Window #4 — Free Q1 (Voice Mode)
 
-Frosted booth UI, live intercom visualizer, subtitle caption, push-to-talk mic, and silent mode toggle.
+OLED frosted booth, live 7-bar acoustic intercom ring, subtitle caption, and clean voice controls.
 
 ![Window #4 — Free Q1 (Voice Mode)](./docs/mobile_screenshots/11_window_free_q1_voice.png)
 
 <a id="13-12-window-free-q1-silent-hesitation"></a>
 ### 13. Window #4 — Free Q1 (Silent + Hesitation Warning)
 
-25s red draining bar and OFFICER WAITING... HESITATION DETECTED flash after 4s idle.
+Draining bar shifts to crimson and OFFICER WAITING · HESITATION DETECTED flashes after 4s idle.
 
 ![Window #4 — Free Q1 (Silent + Hesitation Warning)](./docs/mobile_screenshots/12_window_free_q1_silent_hesitation.png)
 
 <a id="14-13-window-free-q2-prior-refusal"></a>
 ### 14. Window #4 — Free Q2 (Prior Refusal Attack)
 
-Top-down priority tree triggers q2_refusal clip attacking the prior 214(b) refusal.
+Neutral white 25s bar at start; top-down priority tree triggers q2_refusal clip.
 
 ![Window #4 — Free Q2 (Prior Refusal Attack)](./docs/mobile_screenshots/13_window_free_q2_prior_refusal.png)
 
 <a id="15-14-window-free-q3-return-trap"></a>
 ### 15. Window #4 — Free Q3 (F-1 Return Trap)
 
-Triggers q3_f1_return clip probing why applicant will return home after graduation.
+Clean Q3 return trap probing why applicant will return home after graduation.
 
 ![Window #4 — Free Q3 (F-1 Return Trap)](./docs/mobile_screenshots/14_window_free_q3_return_trap.png)
 
 ## Conversion & Paywall
 
 <a id="16-15-freeze-paywall-usd"></a>
-### 16. Freeze Paywall Modal ($4.99 USD)
+### 16. Freeze Paywall Card ($4.99 USD)
 
-Frosted overlay directly over dimmed Window #4. Shows Q2 metric, Q3 trigger attribution, unblurred flag, and single $4.99 CTA (no bundle table).
+Compact Freeze Card over blurred Window #4 with natural Q2/Q3 proof, 2-line flag, and single-line CTA.
 
-![Freeze Paywall Modal ($4.99 USD)](./docs/mobile_screenshots/15_freeze_paywall_usd.png)
+![Freeze Paywall Card ($4.99 USD)](./docs/mobile_screenshots/15_freeze_paywall_usd.png)
 
-<a id="17-16-freeze-paywall-ngn"></a>
-### 17. Freeze Paywall Modal (₦4,900 NGN)
+<a id="17-17-freeze-paywall-lead-exit"></a>
+### 17. Freeze Paywall — Save Risk File Exit
 
-Localized Naira checkout mode with single ₦4,900 CTA.
+Clean single inline email field expanded on demand.
 
-![Freeze Paywall Modal (₦4,900 NGN)](./docs/mobile_screenshots/16_freeze_paywall_ngn.png)
+![Freeze Paywall — Save Risk File Exit](./docs/mobile_screenshots/17_freeze_paywall_lead_exit.png)
 
-<a id="18-17-freeze-paywall-lead-exit"></a>
-### 18. Freeze Paywall Modal — Save Risk File Exit
+<a id="18-16-freeze-paywall-ngn"></a>
+### 18. Checkout Bottom Sheet (₦4,900 NGN)
 
-Quiet bottom exit flow expanded for hesitant users to save their risk file via email.
+Separate focused OLED Checkout Bottom Sheet with single email input and localized Naira checkout.
 
-![Freeze Paywall Modal — Save Risk File Exit](./docs/mobile_screenshots/17_freeze_paywall_lead_exit.png)
+![Checkout Bottom Sheet (₦4,900 NGN)](./docs/mobile_screenshots/16_freeze_paywall_ngn.png)
 
 ## Paid Interview & Debrief
 
 <a id="19-19-window-paid-q4"></a>
 ### 19. Window #4 — Paid Live Q4 Resume
 
-Live AI Officer quotes the applicant's exact Q3 sponsor details after instant checkout unlock.
+LIVE FOLLOW-UP tag + live AI Officer quoting the applicant's exact Q3 sponsor details.
 
 ![Window #4 — Paid Live Q4 Resume](./docs/mobile_screenshots/19_window_paid_q4.png)
 
 <a id="20-20-corrections-report-refused"></a>
 ### 20. Corrections Report — Refused 214(b) (46/100)
 
-Cold confidential debrief with stamp, readiness score, fatal moment, and 3 turn-by-turn correction cards.
+Stacked centered stamp, readiness score, fatal moment, and truthful bracketed rewrites.
 
 ![Corrections Report — Refused 214(b) (46/100)](./docs/mobile_screenshots/20_corrections_report_refused.png)
 
 <a id="21-21-slip-card-modal-refused"></a>
-### 21. 9:16 Verdict Slip Modal (Refused)
+### 21. Verdict Slip Modal (Refused)
 
-1080x1920 shareable TikTok/IG Story/WhatsApp Status PNG generated client-side.
+Cleanly contained 2-line REFUSED / SECTION 214(B) stamp, full 5-line officer note, and Save image CTA.
 
-![9:16 Verdict Slip Modal (Refused)](./docs/mobile_screenshots/21_slip_card_modal_refused.png)
+![Verdict Slip Modal (Refused)](./docs/mobile_screenshots/21_slip_card_modal_refused.png)
 
 <a id="22-22-reality-check-no"></a>
 ### 22. Reality Check — "Honestly? No." (< 75)
 
-Stark dark screen after first trial when score < 75. Single $14.99 full-training CTA.
+Pure OLED screen with color-accented score, 2 breathing paragraphs, bold stakes, and single full-training CTA.
 
 ![Reality Check — "Honestly? No." (< 75)](./docs/mobile_screenshots/22_reality_check_no.png)
 
 <a id="23-23-corrections-report-approved"></a>
-### 23. Corrections Report — Approved (91/100)
+### 23. Corrections Report — Passed Standard (91/100)
 
-Green APPROVED — READY stamp shown when user legitimately scores high.
+PASSED / STANDARD OFFICER stamp, OFFICER NOTE header, neutral strong-turn styling, and Hostile Officer CTA.
 
-![Corrections Report — Approved (91/100)](./docs/mobile_screenshots/23_corrections_report_approved.png)
+![Corrections Report — Passed Standard (91/100)](./docs/mobile_screenshots/23_corrections_report_approved.png)
 
 <a id="24-24-reality-check-not-yet"></a>
 ### 24. Reality Check — "Not yet." (>= 75)
 
-Honest high-scorer branch warning about hostile/impatient officers before risking the fee.
+Respects high score while warning about 1-in-3 hostile embassy windows.
 
 ![Reality Check — "Not yet." (>= 75)](./docs/mobile_screenshots/24_reality_check_not_yet.png)
 
 ## Dashboard & Referrals
 
 <a id="25-25-dashboard-signed-out"></a>
-### 25. Dashboard — Signed-Out Lookup
+### 25. Dashboard — Sign In (Magic Link)
 
-Returning-user email lookup screen before loading saved trials.
+Single secure Send sign-in link action with clean OLED styling.
 
-![Dashboard — Signed-Out Lookup](./docs/mobile_screenshots/25_dashboard_signed_out.png)
+![Dashboard — Sign In (Magic Link)](./docs/mobile_screenshots/25_dashboard_signed_out.png)
 
 <a id="26-26-dashboard-populated"></a>
 ### 26. Dashboard — Populated (Full View)
 
-Credits counter, officer/input mode launcher, past trials (expanded), printable DS-160 cheat sheet, and unclipped 25% referral card.
+Clean single interviews-left pill, OLED past trial rows, printable cheat sheet, and combined referral link card.
 
 ![Dashboard — Populated (Full View)](./docs/mobile_screenshots/26_dashboard_populated.png)
 
 <a id="27-27-slip-card-modal-approved"></a>
-### 27. 9:16 Verdict Slip Modal (Approved)
+### 27. Verdict Slip Modal (Approved + WhatsApp Flex)
 
-Green APPROVED — READY 1080x1920 vertical share card generated client-side.
+Green APPROVED / WINDOW 4 PASS stamp, full officer note, Save image, and Share to WhatsApp · Earn 25% CTA.
 
-![9:16 Verdict Slip Modal (Approved)](./docs/mobile_screenshots/27_slip_card_modal_approved.png)
+![Verdict Slip Modal (Approved + WhatsApp Flex)](./docs/mobile_screenshots/27_slip_card_modal_approved.png)

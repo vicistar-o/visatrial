@@ -146,12 +146,6 @@ export function loadDashboardToken(): string | null {
   return safeGet(KEYS.DASHBOARD_TOKEN);
 }
 
-export function clearActiveSession(): void {
-  safeRemove(KEYS.ACTIVE_SESSION_ID);
-  safeRemove(KEYS.FREE_TRANSCRIPTS);
-  ramAudioStore.clearBlobs();
-}
-
 // Strictly in-memory RAM-only audio store for unpaid Q1-Q3 turns.
 // Never persists unpaid audio to localStorage or any server.
 const ramBlobMap = new Map<number, Blob>();
@@ -170,3 +164,9 @@ export const ramAudioStore = {
     ramBlobMap.clear();
   },
 };
+
+export function clearActiveSession(): void {
+  safeRemove(KEYS.ACTIVE_SESSION_ID);
+  safeRemove(KEYS.FREE_TRANSCRIPTS);
+  ramAudioStore.clearBlobs();
+}

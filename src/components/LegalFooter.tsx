@@ -1,19 +1,21 @@
+import type { ReactNode } from 'react';
+
 interface LegalFooterProps {
   className?: string;
+  topAction?: ReactNode;
 }
 
-export function LegalFooter({ className = '' }: LegalFooterProps) {
+export function LegalFooter({ className = '', topAction }: LegalFooterProps) {
   return (
     <footer
-      className={`no-print border-t border-[#1E2530]/80 px-4 py-5 text-center ${className}`}
+      className={`no-print border-t border-white/[0.06] px-4 py-4 text-center ${className}`}
     >
-      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8B949E]/80">
-        Practice simulator only. Not affiliated with any embassy or government, and does not guarantee visa approval.
-      </p>
-      <p className="mt-1.5 font-mono text-[10px] text-[#8B949E]/60">
+      {topAction ? <div className="mb-2.5">{topAction}</div> : null}
+      <p className="mx-auto max-w-md text-[11px] leading-relaxed text-[#52525B]">
+        Practice simulator only. Not affiliated with any embassy or government, and does not guarantee visa approval.{' '}
         <a
           href="mailto:support@visatrial.com"
-          className="underline decoration-[#1E2530] underline-offset-4 transition-colors hover:text-[#E6EDF3]"
+          className="text-[#71717A] underline decoration-[#52525B]/50 underline-offset-2 transition-colors hover:text-[#A1A1AA]"
         >
           support@visatrial.com
         </a>

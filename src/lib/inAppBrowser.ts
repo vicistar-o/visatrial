@@ -10,7 +10,7 @@ import type {
   WorkStatus,
 } from '../types/visatrial';
 
-export type InAppName = 'TikTok' | 'Instagram' | 'Facebook';
+export type InAppName = 'TikTok' | 'Instagram' | 'Facebook' | 'Snapchat' | 'This app';
 
 export interface InAppBrowserInfo {
   isInApp: boolean;
@@ -39,7 +39,7 @@ export function detectInAppBrowser(ua?: string): InAppBrowserInfo {
     return { isInApp: false, appName: null };
   }
 
-  if (/TikTok|BytedanceWebview|musical_ly|ByteLocale/i.test(userAgent)) {
+  if (/TikTok|Bytedance|musical_ly|ByteLocale/i.test(userAgent)) {
     return { isInApp: true, appName: 'TikTok' };
   }
 
@@ -51,7 +51,55 @@ export function detectInAppBrowser(ua?: string): InAppBrowserInfo {
     return { isInApp: true, appName: 'Facebook' };
   }
 
+  if (/Snapchat/i.test(userAgent)) {
+    return { isInApp: true, appName: 'Snapchat' };
+  }
+
+  if (
+    /WhatsApp|Twitter|Line\/|LinkedInApp|Telegram|; wv\)/i.test(userAgent) ||
+    /(iPhone|iPod|iPad)(?!.*Safari)/i.test(userAgent)
+  ) {
+    return { isInApp: true, appName: 'This app' };
+  }
+
   return { isInApp: false, appName: null };
+}
+
+export async function requestMicrophoneAccess(timeoutMs = 5000): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== 'function'
+  ) {
+    return false;
+  }
+
+  let timeoutId: number | null = null;
+  try {
+    const stream = await Promise.race<MediaStream>([
+      navigator.mediaDevices.getUserMedia({ audio: true }),
+      new Promise<MediaStream>((_, reject) => {
+        timeoutId = window.setTimeout(() => {
+          reject(new Error('Microphone permission request timed out.'));
+        }, timeoutMs);
+      }),
+    ]);
+
+    for (const track of stream.getTracks()) {
+      try {
+        track.stop();
+      } catch {
+        // Ignore stop errors on test stream
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
+    }
+  }
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {

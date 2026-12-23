@@ -1,24 +1,23 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Keyboard,
+  ArrowRight,
   Loader2,
   Mic,
   RefreshCw,
-  Send,
   Square,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type {
-  CutOffDecision,
-  FreeTurnResult,
-  InputMode,
-  IntakeProfile,
-  OfficerMode,
-  VerdictReport,
+import {
+  OFFICER_MODE_LABEL,
+  type CutOffDecision,
+  type FreeTurnResult,
+  type InputMode,
+  type IntakeProfile,
+  type OfficerMode,
+  type VerdictReport,
 } from '../types/visatrial';
-import { OFFICER_MODE_LABEL } from '../types/visatrial';
 import {
   analyzeTranscriptText,
   isSilentOrTroll,
@@ -27,7 +26,7 @@ import {
   selectQ2Clip,
   selectQ3Clip,
 } from '../lib/routing';
-import { EmbassyAudioPlayer, InterviewRecorder } from '../lib/audioRecorder';
+import { InterviewRecorder, type EmbassyAudioPlayer } from '../lib/audioRecorder';
 import { ramAudioStore } from '../lib/storage';
 import { submitInterviewTurn } from '../lib/api';
 
@@ -101,7 +100,7 @@ export function EmbassyWindow({
   const [typedText, setTypedText] = useState('');
   const [silentRemaining, setSilentRemaining] = useState(SILENT_LIMIT_SECONDS);
   const [silentHesitationFlash, setSilentHesitationFlash] = useState(false);
-  const promptShownAtRef = useRef<number>(Date.now());
+  const promptShownAtRef = useRef<number>(0);
   const firstKeyAtRef = useRef<number | null>(null);
 
   const recorderRef = useRef<InterviewRecorder | null>(null);
@@ -142,20 +141,6 @@ export function EmbassyWindow({
     });
   };
 
-  // Sync new paid turn payload coming from parent
-  useEffect(() => {
-    if (mode !== 'paid' || !paidState) return;
-    setPaidTurn(paidState.turn);
-    setPaidOfficerText(paidState.officerText);
-    setRetryNotice(null);
-    setNetworkError(null);
-    setPendingSub(null);
-    setTypedText('');
-    firstKeyAtRef.current = null;
-    setSilentRemaining(SILENT_LIMIT_SECONDS);
-    setSilentHesitationFlash(false);
-  }, [mode, paidState?.sessionId, paidState?.turn, paidState?.officerText]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const resetSilentClock = useCallback(() => {
     promptShownAtRef.current = Date.now();
     firstKeyAtRef.current = null;
@@ -176,8 +161,9 @@ export function EmbassyWindow({
     lastPlayedKeyRef.current = playKey;
 
     if (mode === 'free' && retryNotice) {
-      // Retry prompt audio already played before state reset.
-      resetSilentClock();
+      // Retry prompt audio and silent clock were already reset in handleFreeTurnFinished.
+      promptShownAtRef.current = Date.now();
+      firstKeyAtRef.current = null;
       return;
     }
 
@@ -568,6 +554,10 @@ export function EmbassyWindow({
       return;
     }
 
+    if (promptShownAtRef.current === 0) {
+      promptShownAtRef.current = Date.now();
+    }
+
     silentTimerRef.current = window.setInterval(() => {
       const elapsed = (Date.now() - promptShownAtRef.current) / 1000;
       const left = Math.max(0, SILENT_LIMIT_SECONDS - elapsed);
@@ -605,45 +595,68 @@ export function EmbassyWindow({
   const formattedVoiceTime = `00:${Math.ceil(voiceRemaining).toString().padStart(2, '0')}`;
   const silentPct = (silentRemaining / SILENT_LIMIT_SECONDS) * 100;
   const levelBars = [0.45, 0.75, 1.0, 0.85, 0.6, 0.9, 0.5];
+  const intercomBars = [
+    { heightClass: 'h-3.5', delay: '0ms', duration: '980ms' },
+    { heightClass: 'h-6', delay: '140ms', duration: '880ms' },
+    { heightClass: 'h-8', delay: '280ms', duration: '1080ms' },
+    { heightClass: 'h-9', delay: '80ms', duration: '920ms' },
+    { heightClass: 'h-7', delay: '220ms', duration: '1040ms' },
+    { heightClass: 'h-5', delay: '340ms', duration: '900ms' },
+    { heightClass: 'h-3', delay: '160ms', duration: '1020ms' },
+  ];
+
+  const silentIsCritical = silentHesitationFlash || silentRemaining <= 5;
+  const silentIsAmber = !silentIsCritical && silentRemaining <= 11;
+  const silentBarColorClass = silentIsCritical
+    ? 'bg-red-500'
+    : silentIsAmber
+      ? 'bg-amber-400'
+      : 'bg-white/80';
+  const silentTimeColorClass = silentIsCritical
+    ? 'text-[#EF4444]'
+    : silentIsAmber
+      ? 'text-amber-400'
+      : 'text-[#A1A1AA]';
+  const hasEnoughTyped = typedText.trim().length >= 3;
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col bg-[#090B0E] text-[#E6EDF3]">
-      <div className="consular-grid pointer-events-none absolute inset-0 opacity-25" />
+    <div className="relative flex h-dvh flex-col justify-between overflow-hidden bg-[#050507] font-sans text-[#F5F5F7]">
+      <div className="consular-grid pointer-events-none absolute inset-0 opacity-[0.12]" />
 
       {/* Top LED Status Bar */}
-      <header className="relative z-10 border-b border-[#1E2530] bg-[#11151C]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3 font-mono text-[10px] uppercase tracking-[0.12em]">
-          <div className="flex items-center gap-2 min-w-0">
+      <header className="relative z-10 shrink-0 border-b border-white/[0.06] bg-[#050507]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.1em]">
+          <div className="flex min-w-0 items-center gap-2">
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
                 officerSpeaking
-                  ? 'rec-dot bg-[#D97706]'
-                  : recording
-                    ? 'rec-dot bg-[#DC2626]'
+                  ? 'rec-dot bg-[#F59E0B]'
+                  : recording || silentHesitationFlash
+                    ? 'rec-dot bg-[#EF4444]'
                     : 'bg-[#10B981]'
               }`}
             />
-            <span className="truncate font-semibold text-[#E6EDF3]">
-              WINDOW 4 — NOW SERVING
+            <span className="truncate font-semibold text-[#F5F5F7]">
+              WINDOW 4 · NOW SERVING
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded border border-[#1E2530] bg-[#090B0E] px-2 py-0.5 text-[#E6EDF3]">
+            <span className="rounded-lg border border-white/[0.09] bg-[#101013] px-2 py-0.5 font-mono text-[11px] text-[#E4E4E7]">
               Q{activeTurnNumber} / 6
             </span>
-            <span className="hidden rounded border border-[#1E2530] bg-[#090B0E] px-2 py-0.5 text-[#8B949E] sm:inline">
+            <span className="hidden rounded-lg border border-white/[0.09] bg-[#101013] px-2 py-0.5 font-mono text-[10px] text-[#8E8E93] sm:inline">
               {mode === 'paid' && paidState
                 ? OFFICER_MODE_LABEL[paidState.officerMode]
                 : inputMode === 'voice'
                   ? 'VOICE'
-                  : 'SILENT'}
+                  : 'TYPING'}
             </span>
             <button
               type="button"
               onClick={toggleMute}
               aria-label={muted ? 'Unmute ambient FX' : 'Mute ambient FX'}
-              className="rounded border border-[#1E2530] bg-[#090B0E] p-1 text-[#8B949E] transition-colors hover:text-[#E6EDF3]"
+              className="rounded-lg border border-white/[0.09] bg-[#101013] p-1.5 text-[#8E8E93] transition-colors hover:text-white"
             >
               {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
@@ -653,43 +666,111 @@ export function EmbassyWindow({
 
       {/* Main Booth Content */}
       <main
-        className={`relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-between px-4 py-5 transition-opacity duration-300 ${
+        className={`relative z-10 mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col justify-between gap-3 px-4 py-3.5 transition-opacity duration-300 ${
           frozen ? 'pointer-events-none opacity-45 blur-[1px]' : 'opacity-100'
         }`}
       >
-        {/* Centerpiece Frosted Glass Embassy Booth */}
-        <section className="frosted-glass relative overflow-hidden rounded-lg border border-[#1E2530] p-5 shadow-2xl shadow-black/60">
+        {/* Centerpiece Frosted Glass Embassy Intercom */}
+        <section className="relative flex shrink flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
           <div className="scanline-overlay absolute inset-0" />
 
-          <div className="relative flex flex-col items-center py-4 text-center">
-            <div className="relative flex h-24 w-24 items-center justify-center rounded-full border border-[#1E2530] bg-[#090B0E]/85">
+          {mode === 'paid' && (
+            <div className="relative mb-1 flex justify-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/[0.08] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-300/95">
+                <span className="rec-dot h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
+                <span>LIVE FOLLOW-UP</span>
+              </span>
+            </div>
+          )}
+
+          <div className="relative flex flex-col items-center py-2 text-center">
+            {/* Frosted Acoustic Intercom Ring + 7 Live Animated Audio Bars */}
+            <div
+              className={`relative flex h-20 w-20 items-center justify-center rounded-full border bg-[#070709] transition-colors duration-300 sm:h-24 sm:w-24 ${
+                silentHesitationFlash
+                  ? 'border-[#EF4444]/60 shadow-[0_0_24px_rgba(239,68,68,0.22)]'
+                  : officerSpeaking
+                    ? 'border-[#F59E0B]/50 shadow-[0_0_24px_rgba(245,158,11,0.16)]'
+                    : recording
+                      ? 'border-[#EF4444]/50 shadow-[0_0_20px_rgba(239,68,68,0.18)]'
+                      : 'border-white/[0.1]'
+              }`}
+            >
+              <div className="scanline-overlay absolute inset-0 rounded-full" />
+
               {officerSpeaking && (
                 <>
-                  <div className="intercom-ring absolute inset-0 rounded-full border-2 border-[#D97706]/60" />
+                  <div className="intercom-ring absolute inset-0 rounded-full border-2 border-[#F59E0B]/55" />
                   <div
-                    className="intercom-ring absolute inset-0 rounded-full border border-[#D97706]/40"
+                    className="intercom-ring absolute inset-0 rounded-full border border-white/25"
                     style={{ animationDelay: '0.55s' }}
                   />
                 </>
               )}
-              <svg
-                viewBox="0 0 64 64"
-                className={`h-16 w-16 transition-colors duration-300 ${
-                  officerSpeaking ? 'text-[#E6EDF3]/85' : 'text-[#8B949E]/70'
-                }`}
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <circle cx="32" cy="21" r="10.5" />
-                <path d="M12 55c0-10.5 9-18 20-18s20 7.5 20 18v2H12v-2z" />
-              </svg>
+
+              {silentHesitationFlash && !officerSpeaking && (
+                <>
+                  <div className="intercom-ring absolute inset-0 rounded-full border-2 border-[#EF4444]/65" />
+                  <div
+                    className="intercom-ring absolute inset-0 rounded-full border border-[#EF4444]/40"
+                    style={{ animationDelay: '0.5s' }}
+                  />
+                </>
+              )}
+
+              <div aria-hidden="true" className="relative flex items-center gap-[3.5px]">
+                {intercomBars.map((bar, idx) => {
+                  const barColor = silentHesitationFlash
+                    ? 'bg-[#EF4444]'
+                    : officerSpeaking
+                      ? idx % 2 === 0
+                        ? 'bg-[#F59E0B]'
+                        : 'bg-white/90'
+                      : recording
+                        ? 'bg-[#EF4444]'
+                        : 'bg-white/25';
+
+                  return (
+                    <span
+                      key={idx}
+                      className={`w-[3px] rounded-full transition-colors duration-300 ${bar.heightClass} ${barColor} ${
+                        officerSpeaking || silentHesitationFlash || recording
+                          ? 'intercom-bar'
+                          : 'opacity-45'
+                      }`}
+                      style={
+                        officerSpeaking || silentHesitationFlash || recording
+                          ? {
+                              animationDelay: bar.delay,
+                              animationDuration: silentHesitationFlash ? '750ms' : bar.duration,
+                            }
+                          : { transform: 'scaleY(0.32)' }
+                      }
+                    />
+                  );
+                })}
+              </div>
             </div>
 
-            <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-[#D97706]">
+            <p
+              className={`mt-3 text-[11px] font-semibold uppercase tracking-[0.14em] ${
+                silentHesitationFlash
+                  ? 'text-[#EF4444]'
+                  : officerSpeaking
+                    ? 'text-[#F59E0B]'
+                    : reviewing && mode === 'paid'
+                      ? 'text-[#F59E0B]/90'
+                      : recording
+                        ? 'text-[#EF4444]'
+                        : 'text-[#8E8E93]'
+              }`}
+            >
               {reviewing
-                ? 'OFFICER IS REVIEWING YOUR FILE...'
+                ? mode === 'paid'
+                  ? 'OFFICER TYPING NOTES...'
+                  : 'REVIEWING YOUR FILE...'
                 : officerSpeaking
-                  ? 'OFFICER SPEAKING — INTERCOM ACTIVE'
+                  ? 'OFFICER SPEAKING'
                   : recording
                     ? 'RECORDING YOUR RESPONSE'
                     : 'AWAITING YOUR ANSWER'}
@@ -697,14 +778,34 @@ export function EmbassyWindow({
           </div>
 
           {/* Crisp Subtitle Caption Box */}
-          <div className="relative mt-2 rounded-md border border-[#1E2530] bg-[#090B0E]/90 px-4 py-3.5">
+          <div className="relative mt-1.5 rounded-xl border border-white/[0.07] bg-[#08080A] px-4 py-3">
             {reviewing ? (
-              <div className="flex items-center justify-center gap-2 py-2 font-mono text-[12px] text-[#8B949E]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#D97706]" />
-                <span>Officer is reviewing your file...</span>
-              </div>
+              mode === 'paid' ? (
+                <div className="flex items-center justify-center gap-2 py-1.5 font-mono text-[11.5px] font-medium uppercase tracking-[0.12em] text-[#A1A1AA]">
+                  <span>OFFICER TYPING NOTES</span>
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    <span
+                      className="rec-dot h-1 w-1 rounded-full bg-[#F59E0B]"
+                      style={{ animationDelay: '0ms' }}
+                    />
+                    <span
+                      className="rec-dot h-1 w-1 rounded-full bg-[#F59E0B]"
+                      style={{ animationDelay: '220ms' }}
+                    />
+                    <span
+                      className="rec-dot h-1 w-1 rounded-full bg-[#F59E0B]"
+                      style={{ animationDelay: '440ms' }}
+                    />
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-2 py-1.5 text-[13px] text-[#8E8E93]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#F59E0B]" />
+                  <span>Officer is reviewing your file...</span>
+                </div>
+              )
             ) : (
-              <p className="text-[15px] leading-relaxed font-medium text-[#E6EDF3]">
+              <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7]">
                 {activeQuestionText || 'Preparing Window #4...'}
               </p>
             )}
@@ -712,64 +813,80 @@ export function EmbassyWindow({
         </section>
 
         {/* Status Alerts / Toasts */}
-        <div className="my-3 space-y-2">
-          {autoStopToast && (
-            <div className="fade-up rounded-md border border-[#D97706]/50 bg-[#D97706]/15 px-3 py-2 text-center font-mono text-[11px] font-semibold text-[#FDE68A]">
-              {autoStopToast}
-            </div>
-          )}
+        {(autoStopToast || retryNotice || micError || (networkError && pendingSub)) && (
+          <div className="shrink-0 space-y-2">
+            {autoStopToast && (
+              <div className="fade-up rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-center text-[12.5px] font-medium text-amber-200">
+                {autoStopToast}
+              </div>
+            )}
 
-          {retryNotice && (
-            <div className="fade-up flex items-start gap-2 rounded-md border border-[#DC2626]/50 bg-[#DC2626]/15 px-3 py-2.5 text-[12.5px] leading-snug text-[#FCA5A5]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-              <span>{retryNotice}</span>
-            </div>
-          )}
+            {retryNotice && (
+              <div className="fade-up flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-950/40 px-3.5 py-2.5 text-[13px] leading-snug text-red-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" />
+                <span>{retryNotice}</span>
+              </div>
+            )}
 
-          {micError && (
-            <div className="rounded-md border border-[#D97706]/50 bg-[#D97706]/15 px-3 py-2 font-mono text-[11px] text-[#FDE68A]">
-              {micError}
-            </div>
-          )}
+            {micError && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-[12.5px] text-amber-200">
+                {micError}
+              </div>
+            )}
 
-          {networkError && pendingSub && (
-            <button
-              type="button"
-              onClick={() => sendPaidSubmission(pendingSub)}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#DC2626] bg-[#DC2626]/15 px-4 py-3 font-mono text-[12px] font-semibold text-[#FCA5A5] transition-colors hover:bg-[#DC2626]/25"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span>{networkError}</span>
-            </button>
-          )}
-        </div>
+            {networkError && pendingSub && (
+              <button
+                type="button"
+                onClick={() => sendPaidSubmission(pendingSub)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/60 bg-red-950/40 px-4 py-3 text-[13px] font-semibold text-red-200 transition-colors hover:bg-red-950/60"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>{networkError}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Input Controls: Voice Mode or Silent Typing Mode */}
-        <section className="space-y-3 pb-2">
+        <section className="shrink-0 pb-1">
           {inputMode === 'voice' ? (
-            <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-4">
-              <div className="flex items-center justify-between font-mono text-[11px]">
-                <span className="text-[#8B949E]">
-                  {recording ? 'TAP TO SUBMIT EARLY' : 'TAP MICROPHONE TO ANSWER'}
-                </span>
+            <div className="rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.1em]">
                 <span
-                  className={`tabular-nums font-semibold ${
-                    recording && voiceRemaining <= 6 ? 'text-[#DC2626]' : 'text-[#E6EDF3]'
-                  }`}
+                  className={
+                    officerSpeaking
+                      ? 'text-[#F59E0B]/90'
+                      : recording
+                        ? 'text-red-300'
+                        : 'text-[#8E8E93]'
+                  }
                 >
-                  {formattedVoiceTime}
+                  {officerSpeaking
+                    ? 'LISTEN · OFFICER SPEAKING'
+                    : recording
+                      ? 'RECORDING · TAP TO SUBMIT'
+                      : 'YOUR TURN · TAP TO SPEAK'}
                 </span>
+                {!officerSpeaking && (
+                  <span
+                    className={`font-mono tabular-nums font-semibold ${
+                      recording && voiceRemaining <= 6 ? 'text-[#EF4444]' : 'text-[#F5F5F7]'
+                    }`}
+                  >
+                    {formattedVoiceTime}
+                  </span>
+                )}
               </div>
 
               {/* Live Waveform Level Bar */}
-              <div className="my-4 flex h-8 items-center justify-center gap-1.5">
+              <div className="my-3.5 flex h-7 items-center justify-center gap-1.5">
                 {levelBars.map((weight, i) => {
-                  const pct = recording ? Math.max(12, Math.min(100, audioLevel * 180 * weight)) : 12;
+                  const pct = recording ? Math.max(14, Math.min(100, audioLevel * 180 * weight)) : 14;
                   return (
                     <span
                       key={i}
                       className={`w-1.5 rounded-full transition-all duration-75 ${
-                        recording ? 'bg-[#DC2626]' : 'bg-[#1E2530]'
+                        recording ? 'bg-[#EF4444]' : 'bg-white/[0.1]'
                       }`}
                       style={{ height: `${pct}%` }}
                     />
@@ -781,10 +898,10 @@ export function EmbassyWindow({
                 type="button"
                 disabled={officerSpeaking || reviewing || Boolean(pendingSub)}
                 onClick={recording ? () => finishVoiceRecording(false) : startVoiceRecording}
-                className={`flex w-full items-center justify-center gap-2.5 rounded-md px-5 py-4 text-[15px] font-semibold transition-all active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`flex h-13 w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-[15px] font-semibold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 ${
                   recording
-                    ? 'border border-[#DC2626] bg-[#DC2626] text-white'
-                    : 'border border-[#E6EDF3]/20 bg-[#E6EDF3] text-[#090B0E] hover:bg-white'
+                    ? 'bg-[#DC2626] text-white'
+                    : 'bg-white text-black hover:bg-[#F5F5F7]'
                 }`}
               >
                 {recording ? (
@@ -795,7 +912,7 @@ export function EmbassyWindow({
                 ) : (
                   <>
                     <Mic className="h-5 w-5" />
-                    <span>{officerSpeaking ? 'Officer speaking...' : 'Hold / Tap to Answer'}</span>
+                    <span>{officerSpeaking ? 'Officer speaking...' : 'Tap to speak'}</span>
                   </>
                 )}
               </button>
@@ -809,71 +926,77 @@ export function EmbassyWindow({
                   resetSilentClock();
                   onInputModeChange('silent');
                 }}
-                className="mt-3 flex w-full items-center justify-center gap-1.5 py-1 font-mono text-[11px] text-[#8B949E] underline decoration-[#1E2530] underline-offset-4 transition-colors hover:text-[#E6EDF3] disabled:opacity-40"
+                className="mt-3 block w-full py-1 text-center text-[12.5px] text-[#8E8E93] transition-colors hover:text-[#D4D4D8] disabled:opacity-40"
               >
-                <Keyboard className="h-3.5 w-3.5" />
-                <span>Can&apos;t talk right now? Switch to Silent Typing Mode</span>
+                Switch to silent typing
               </button>
             </div>
           ) : (
             <div
-              className={`rounded-lg border p-4 transition-colors ${
+              className={`rounded-2xl border p-4 transition-colors ${
                 silentHesitationFlash
-                  ? 'hesitation-flash border-[#DC2626]'
-                  : 'border-[#1E2530] bg-[#11151C]'
+                  ? 'hesitation-flash border-[#EF4444]'
+                  : 'border-white/[0.09] bg-[#101013] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
               }`}
             >
-              {/* 25s Draining Red Timer Bar */}
-              <div className="mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em]">
-                <span className={silentHesitationFlash ? 'font-bold text-[#FCA5A5]' : 'text-[#8B949E]'}>
+              {/* 25s Draining Bar: White -> Amber -> Crimson */}
+              <div className="mb-2 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.1em]">
+                <span className={silentHesitationFlash ? 'font-semibold text-red-300' : 'text-[#8E8E93]'}>
                   {silentHesitationFlash
-                    ? 'OFFICER WAITING... HESITATION DETECTED'
-                    : 'SILENT TYPING MODE'}
+                    ? 'OFFICER WAITING · HESITATION DETECTED'
+                    : 'TYPING MODE'}
                 </span>
-                <span className="tabular-nums font-semibold text-[#DC2626]">
+                <span className={`font-mono tabular-nums font-semibold ${silentTimeColorClass}`}>
                   {Math.ceil(silentRemaining)}s
                 </span>
               </div>
-              <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[#090B0E]">
+              <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                 <div
-                  className="h-full bg-[#DC2626] transition-[width] duration-100 ease-linear"
+                  className={`h-full rounded-full transition-[width,background-color] duration-150 ease-linear ${silentBarColorClass} ${
+                    silentIsCritical ? 'rec-dot' : ''
+                  }`}
                   style={{ width: `${silentPct}%` }}
                 />
               </div>
 
               <textarea
-                rows={3}
+                rows={2}
                 value={typedText}
                 disabled={reviewing || Boolean(pendingSub)}
                 onChange={(e) => handleTypingChange(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
-                    void handleSilentSubmit(false);
+                    if (hasEnoughTyped) {
+                      void handleSilentSubmit(false);
+                    }
                   }
                 }}
-                placeholder="Answer directly and concisely..."
-                className="w-full resize-none rounded-md border border-[#1E2530] bg-[#090B0E] px-3 py-2.5 text-[14px] text-[#E6EDF3] placeholder:text-[#8B949E]/55 focus:border-[#E6EDF3]/60 focus:outline-none disabled:opacity-50"
+                placeholder="Type your answer..."
+                className="w-full resize-none rounded-xl border border-white/[0.08] bg-[#08080A] px-3.5 py-2.5 text-[14.5px] text-[#F5F5F7] placeholder:text-[#71717A] focus:border-white/30 focus:outline-none disabled:opacity-50"
               />
 
               <button
                 type="button"
-                disabled={reviewing || Boolean(pendingSub) || typedText.trim().length === 0}
+                disabled={reviewing || Boolean(pendingSub) || !hasEnoughTyped}
                 onClick={() => handleSilentSubmit(false)}
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-4 py-3 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-[#181E27] disabled:text-[#8B949E]"
+                className={`mt-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-[14.5px] font-semibold transition-all active:scale-[0.98] ${
+                  hasEnoughTyped && !reviewing && !pendingSub
+                    ? 'bg-white text-black hover:bg-[#F5F5F7]'
+                    : 'cursor-not-allowed bg-white/[0.08] text-[#71717A]'
+                }`}
               >
-                <Send className="h-4 w-4" />
-                <span>Submit Answer</span>
+                <span>Answer officer</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
 
               <button
                 type="button"
                 disabled={reviewing}
                 onClick={() => onInputModeChange('voice')}
-                className="mt-2.5 flex w-full items-center justify-center gap-1.5 py-1 font-mono text-[11px] text-[#8B949E] underline decoration-[#1E2530] underline-offset-4 transition-colors hover:text-[#E6EDF3] disabled:opacity-40"
+                className="mt-2.5 block w-full py-1 text-center text-[12.5px] text-[#8E8E93] transition-colors hover:text-[#D4D4D8] disabled:opacity-40"
               >
-                <Mic className="h-3.5 w-3.5" />
-                <span>Switch back to Voice Mode</span>
+                Switch to voice mode
               </button>
             </div>
           )}

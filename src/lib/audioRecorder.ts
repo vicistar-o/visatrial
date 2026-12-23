@@ -132,7 +132,7 @@ export class InterviewRecorder {
   private analyser: AnalyserNode | null = null;
   private mediaRecorder: MediaRecorder | null = null;
   private recognition: SpeechRecognitionLike | null = null;
-  private chunks: BlobPart[] = [];
+  private chunks: Blob[] = [];
   private mimeType: string = 'audio/webm';
   private isRecording = false;
   private stopPromise: Promise<RecordingResult> | null = null;

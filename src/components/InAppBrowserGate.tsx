@@ -1,29 +1,42 @@
 import { useState } from 'react';
-import { Check, Copy, Keyboard, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Check, Copy, Mic, MicOff } from 'lucide-react';
 import type { IntakeProfile } from '../types/visatrial';
-import { encodeIntakeToUrl } from '../lib/inAppBrowser';
+import {
+  encodeIntakeToUrl,
+  requestMicrophoneAccess,
+  type InAppName,
+} from '../lib/inAppBrowser';
+import { unlockAudioContext } from '../lib/audioRecorder';
 import { LegalFooter } from './LegalFooter';
 
 interface InAppBrowserGateProps {
-  appName: 'TikTok' | 'Instagram' | 'Facebook' | null;
+  isInApp: boolean;
+  appName: InAppName | null;
   intake: IntakeProfile;
   onContinueSilent: () => void;
+  onRetryVoice: () => void;
 }
 
 export function InAppBrowserGate({
+  isInApp,
   appName,
   intake,
   onContinueSilent,
+  onRetryVoice,
 }: InAppBrowserGateProps) {
   const [copied, setCopied] = useState(false);
-  const label = appName ?? 'This in-app browser';
+  const [retrying, setRetrying] = useState(false);
+  const [retryFailed, setRetryFailed] = useState(false);
+
+  const isStandardBrowser = !isInApp;
+  const hostLabel = appName ?? 'This app';
 
   const handleCopy = async () => {
     const shareUrl = encodeIntakeToUrl(intake);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2600);
+      window.setTimeout(() => setCopied(false), 2500);
     } catch {
       const textArea = document.createElement('textarea');
       textArea.value = shareUrl;
@@ -34,68 +47,114 @@ export function InAppBrowserGate({
       try {
         document.execCommand('copy');
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 2600);
+        window.setTimeout(() => setCopied(false), 2500);
       } finally {
         document.body.removeChild(textArea);
       }
     }
   };
 
+  const handleRetryMic = async () => {
+    setRetrying(true);
+    setRetryFailed(false);
+    try {
+      await unlockAudioContext();
+      const granted = await requestMicrophoneAccess(5000);
+      if (granted) {
+        onRetryVoice();
+      } else {
+        setRetryFailed(true);
+      }
+    } catch {
+      setRetryFailed(true);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#090B0E] text-[#E6EDF3]">
-      <header className="border-b border-[#1E2530] bg-[#11151C]/90 px-4 py-3">
-        <div className="mx-auto flex max-w-lg items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
-          <span className="text-[#D97706]">AUDIO HARDWARE RESTRICTED</span>
-          <span className="text-[#8B949E]">WINDOW #4</span>
+    <div className="relative flex min-h-[100dvh] flex-col bg-[#050507] font-sans text-[#F5F5F7]">
+      <div className="consular-grid pointer-events-none absolute inset-0 opacity-[0.12]" />
+
+      <header className="relative z-10 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
+        <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em]">
+          <span className="text-[#F59E0B]/90">MIC ACCESS BLOCKED</span>
+          <span className="font-mono text-[#8E8E93]">WINDOW 4</span>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-10">
-        <div className="fade-up rounded-lg border border-[#1E2530] bg-[#11151C] p-6">
-          <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#DC2626]/40 bg-[#DC2626]/10 text-[#DC2626]">
-            <ShieldAlert className="h-5 w-5" />
+      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-8">
+        <div className="fade-up rounded-2xl border border-white/[0.09] bg-[#101013] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+          <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-red-500/30 bg-red-950/40 text-[#EF4444]">
+            <MicOff className="h-5 w-5" />
           </div>
 
-          <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF3]">
-            {label} blocks microphones.
+          <h1 className="text-[26px] leading-[1.12] font-bold tracking-[-0.03em] text-white sm:text-[28px]">
+            {isStandardBrowser
+              ? 'Microphone access is blocked.'
+              : `${hostLabel} blocked your mic.`}
           </h1>
 
-          <p className="mt-3 text-[14px] leading-relaxed text-[#8B949E]">
-            Your embassy audio test needs Chrome or Safari to access your microphone and measure pause timing.
+          <p className="mt-3 text-[14.5px] leading-[1.5] text-[#A1A1AA]">
+            {isStandardBrowser
+              ? 'Allow microphone access in your browser bar to speak, or jump straight into Typing Mode below.'
+              : "You can start Window #4 right now using Typing Mode (you'll still hear the officer), or open this link in Chrome/Safari to use your voice."}
           </p>
 
-          <div className="mt-4 rounded-md border border-[#1E2530] bg-[#090B0E] p-3.5 font-mono text-[12px] leading-relaxed text-[#E6EDF3]">
-            Tap ••• top-right → Open in Chrome / Safari — or continue in Silent Typing Mode below.
-          </div>
-
           <div className="mt-6 space-y-3">
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#E6EDF3]/20 bg-[#E6EDF3] px-4 py-3 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>Link copied with your dossier</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" />
-                  <span>Copy link with my progress</span>
-                </>
-              )}
-            </button>
-
+            {/* Primary CTA: Keep paid traffic inside the funnel immediately */}
             <button
               type="button"
               onClick={onContinueSilent}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#1E2530] bg-[#181E27] px-4 py-3 text-[14px] font-medium text-[#E6EDF3] transition-colors hover:border-[#8B949E]/50"
+              className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
             >
-              <Keyboard className="h-4 w-4 text-[#8B949E]" />
-              <span>Continue in Silent Typing Mode</span>
+              <span>Continue in Typing Mode now</span>
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </button>
+
+            {/* Secondary CTA: Copy link (in-app) or Retry mic (standard browser) */}
+            {isStandardBrowser ? (
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={handleRetryMic}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.1] bg-[#16161A] px-4 text-[14px] font-medium text-[#E4E4E7] transition-all hover:border-white/20 active:scale-[0.98] disabled:opacity-60"
+              >
+                <Mic className="h-4 w-4 text-[#A1A1AA]" />
+                <span>{retrying ? 'Checking microphone...' : 'Retry microphone access'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-white/[0.1] bg-[#16161A] px-4 text-[14px] font-medium text-[#E4E4E7] transition-all hover:border-white/20 active:scale-[0.98]"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#10B981]" />
+                    <span className="text-[#10B981]">Copied! Paste in Chrome or Safari</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
+                    <span className="whitespace-nowrap">Copy link for browser (Voice)</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
+
+          {retryFailed && isStandardBrowser && (
+            <p className="mt-3 text-center text-[12.5px] leading-snug text-amber-300/90">
+              Still blocked. Tap the lock or mic icon in your address bar to allow access, or use Typing Mode above.
+            </p>
+          )}
+
+          {!isStandardBrowser && (
+            <p className="mt-4 text-center text-[12.5px] leading-snug text-[#8E8E93]">
+              Tip: Tap ••• in the top corner and choose Open in Browser to use voice.
+            </p>
+          )}
         </div>
       </main>
 

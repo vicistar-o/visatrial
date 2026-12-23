@@ -150,11 +150,44 @@ dashboardRoutes.post('/magic-link', async (c) => {
       sendResendEmail(
         c.env.RESEND_API_KEY,
         user.email,
-        'Your VisaTrial dashboard sign-in link',
-        `Open your VisaTrial dashboard:\n${link}\n\nThis link expires in 7 days.`
+        'Your VisaTrial sign-in link',
+        `Tap to sign in to VisaTrial:\n${link}\n\nThis link expires in 7 days.`
       )
     );
+    return c.json({ ok: true });
   }
 
   return c.json({ ok: true, token });
+});
+
+dashboardRoutes.get('/verify-magic', async (c) => {
+  const email = (c.req.query('email') || '').trim().toLowerCase();
+  const token = (c.req.query('token') || '').trim();
+  if (!EMAIL_RE.test(email) || !token) {
+    return c.json({ verified: false, error: 'Invalid sign-in link.' }, 400);
+  }
+
+  const user = await c.env.DB.prepare(
+    `SELECT id, email, magic_token, magic_token_expires_at
+     FROM users WHERE lower(email) = ?`
+  )
+    .bind(email)
+    .first<{
+      id: string;
+      email: string;
+      magic_token: string | null;
+      magic_token_expires_at: string | null;
+    }>();
+
+  if (
+    !user ||
+    !user.magic_token ||
+    user.magic_token !== token ||
+    !user.magic_token_expires_at ||
+    new Date(user.magic_token_expires_at).getTime() < Date.now()
+  ) {
+    return c.json({ verified: false, error: 'This sign-in link has expired.' }, 401);
+  }
+
+  return c.json({ verified: true, email: user.email });
 });

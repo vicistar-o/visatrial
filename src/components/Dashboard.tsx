@@ -1,29 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Keyboard,
   Loader2,
+  Lock,
   LogOut,
+  Mail,
   Mic,
-  Play,
   Printer,
   Share2,
-  ShieldCheck,
 } from 'lucide-react';
-import type {
-  CurrencyCode,
-  DashboardData,
-  GeoPricing,
-  InputMode,
-  IntakeProfile,
-  OfficerMode,
-  SessionSummary,
-  VisaType,
+import {
+  OFFICER_MODE_LABEL,
+  VISA_TYPE_LABEL,
+  type CurrencyCode,
+  type DashboardData,
+  type GeoPricing,
+  type InputMode,
+  type IntakeProfile,
+  type OfficerMode,
+  type SessionSummary,
+  type VisaType,
 } from '../types/visatrial';
-import { OFFICER_MODE_LABEL, VISA_TYPE_LABEL } from '../types/visatrial';
 import {
   fetchDashboard,
   initPayment,
@@ -44,7 +47,7 @@ interface DashboardProps {
   intake: IntakeProfile | null;
   currency: CurrencyCode;
   geo: GeoPricing | null;
-  onCurrencyChange: (currency: CurrencyCode) => void;
+  onCurrencyChange?: (currency: CurrencyCode) => void;
   onEmailChange: (email: string) => void;
   onBackHome: () => void;
   onStartIntake: () => void;
@@ -66,12 +69,21 @@ const CORE_214B_ESSENTIALS = [
   'Tie your return directly to a dated commitment, job, family obligation, or asset at home.',
 ];
 
+const SHORT_OFFICER_LABEL: Record<OfficerMode, string> = {
+  standard: 'Standard',
+  strict: 'Strict',
+  hostile_trap: 'Hostile 214(b) Trap',
+};
+
+function cleanText(text: string): string {
+  return text.replace(/\s*—\s*and\s+/gi, '. ').replace(/\s*—\s*/g, ', ');
+}
+
 export function Dashboard({
   email,
   intake,
   currency,
   geo,
-  onCurrencyChange,
   onEmailChange,
   onBackHome,
   onStartIntake,
@@ -82,6 +94,9 @@ export function Dashboard({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [magicSent, setMagicSent] = useState(false);
+  const [sendingMagic, setSendingMagic] = useState(false);
+  const [sentToEmail, setSentToEmail] = useState('');
+  const [resentFlash, setResentFlash] = useState(false);
 
   const [officerMode, setOfficerMode] = useState<OfficerMode>('strict');
   const [inputMode, setInputMode] = useState<InputMode>('voice');
@@ -110,31 +125,65 @@ export function Dashboard({
   }, []);
 
   useEffect(() => {
-    if (email) {
-      void loadData(email);
-    }
-  }, [email, loadData]);
+    const cleaned = email.trim().toLowerCase();
+    if (!cleaned) return;
+    let cancelled = false;
 
-  const handleSignIn = async (e: React.FormEvent) => {
+    fetchDashboard(cleaned)
+      .then((data) => {
+        if (!cancelled) {
+          setDashboard(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDashboard(null);
+          setError(err instanceof Error ? err.message : 'Unable to load dashboard for this email.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [email]);
+
+  const handleRequestSignInLink = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = loginEmail.trim().toLowerCase();
     if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       setError('Enter a valid email address.');
       return;
     }
-    saveUserEmail(cleaned);
-    onEmailChange(cleaned);
-    await loadData(cleaned);
-  };
-
-  const handleSendMagicLink = async () => {
-    const cleaned = (email || loginEmail).trim().toLowerCase();
-    if (!cleaned) return;
+    setSendingMagic(true);
+    setError(null);
     try {
       await requestMagicLink(cleaned);
+      setSentToEmail(cleaned);
       setMagicSent(true);
-    } catch {
-      // Non-blocking
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No account found for that email. Complete a trial first to create one.',
+      );
+    } finally {
+      setSendingMagic(false);
+    }
+  };
+
+  const handleResendMagicLink = async () => {
+    if (!sentToEmail || sendingMagic) return;
+    setSendingMagic(true);
+    setError(null);
+    try {
+      await requestMagicLink(sentToEmail);
+      setResentFlash(true);
+      window.setTimeout(() => setResentFlash(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to resend link right now.');
+    } finally {
+      setSendingMagic(false);
     }
   };
 
@@ -143,6 +192,7 @@ export function Dashboard({
     onEmailChange('');
     setDashboard(null);
     setLoginEmail('');
+    setSentToEmail('');
     setError(null);
     setMagicSent(false);
   };
@@ -259,10 +309,21 @@ export function Dashboard({
       ? latestCompleted.verdict.cheat_sheet_points
       : CORE_214B_ESSENTIALS;
 
-  const referralUrl =
-    dashboard?.user.referral_code && typeof window !== 'undefined'
-      ? `${window.location.origin}/?ref=${dashboard.user.referral_code}`
-      : '';
+  const referralOrigin = useMemo(() => {
+    if (typeof window === 'undefined') return 'https://visatrial.com';
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) {
+      return 'https://visatrial.com';
+    }
+    return window.location.origin;
+  }, []);
+
+  const referralUrl = dashboard?.user.referral_code
+    ? `${referralOrigin}/?ref=${dashboard.user.referral_code}`
+    : '';
+  const referralDisplay = dashboard?.user.referral_code
+    ? `${referralOrigin.replace(/^https?:\/\//, '')}/?ref=${dashboard.user.referral_code}`
+    : '';
 
   const handleCopyReferral = async () => {
     if (!referralUrl) return;
@@ -288,177 +349,267 @@ export function Dashboard({
 
   const slipMeta = slipTarget?.verdict
     ? slipTarget.verdict.verdict_status === 'REFUSED_214B'
-      ? { label: 'REFUSED — SECTION 214(b)', type: 'refused' as const }
+      ? {
+          label: 'REFUSED · SECTION 214(B)',
+          line1: 'REFUSED',
+          line2: 'SECTION 214(B)',
+          type: 'refused' as const,
+        }
       : slipTarget.verdict.verdict_status === 'BORDERLINE_HIGH_RISK'
-        ? { label: 'BORDERLINE — HIGH RISK', type: 'borderline' as const }
-        : { label: 'APPROVED — READY', type: 'approved' as const }
+        ? {
+            label: 'BORDERLINE · HIGH RISK',
+            line1: 'BORDERLINE',
+            line2: 'HIGH RISK',
+            type: 'borderline' as const,
+          }
+        : {
+            label: 'APPROVED · WINDOW 4 PASS',
+            line1: 'APPROVED',
+            line2: 'WINDOW 4 PASS',
+            type: 'approved' as const,
+          }
     : null;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#090B0E] text-[#E6EDF3]">
+    <div className="flex min-h-[100dvh] flex-col bg-[#050507] font-sans text-[#F5F5F7]">
       {/* Header */}
-      <header className="no-print sticky top-0 z-20 border-b border-[#1E2530] bg-[#090B0E]/95 px-4 py-3 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-20 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBackHome}
-            className="font-mono text-[11px] font-semibold tracking-[0.14em] text-[#E6EDF3] hover:text-white"
+            className="flex items-center gap-2 text-left"
           >
-            VISATRIAL // DASHBOARD
+            <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
+            <span className="text-[13px] font-bold tracking-[-0.02em] text-white">
+              VISATRIAL
+            </span>
           </button>
 
-          {dashboard && (
-            <div className="flex items-center gap-2">
-              <span className="rounded border border-[#1E2530] bg-[#11151C] px-2 py-0.5 font-mono text-[10px] text-[#E6EDF3]">
-                {dashboard.user.credits_remaining} credits
-              </span>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-1 rounded border border-[#1E2530] bg-[#11151C] px-2 py-1 font-mono text-[10px] text-[#8B949E] hover:text-[#E6EDF3]"
-                aria-label="Sign out or switch email"
-              >
-                <LogOut className="h-3 w-3" />
-                <span className="hidden sm:inline">Switch</span>
-              </button>
-            </div>
+          {dashboard ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded-xl border border-white/[0.09] bg-[#101013] p-2 text-[#8E8E93] transition-colors hover:border-white/20 hover:text-white"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#8E8E93] transition-colors hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back</span>
+            </button>
           )}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg flex-1 space-y-5 px-4 py-6">
-        {!email || (!dashboard && !loading) ? (
-          <section className="no-print rounded-lg border border-[#1E2530] bg-[#11151C] p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#D97706]">
-              DOSSIER ACCESS
-            </p>
-            <h1 className="mt-1.5 text-xl font-bold tracking-tight">
-              Open your training dashboard
-            </h1>
-            <p className="mt-1.5 text-[13px] text-[#8B949E]">
-              Enter the email used at checkout to restore your credits, past transcripts, and cheat sheet.
-            </p>
+      <main
+        className={`mx-auto flex w-full max-w-lg flex-1 flex-col space-y-5 px-5 py-6 ${
+          !email || (!dashboard && !loading && Boolean(error)) ? 'justify-center' : ''
+        }`}
+      >
+        {!email || (!dashboard && !loading && Boolean(error)) ? (
+          <section className="no-print fade-up rounded-2xl border border-white/[0.09] bg-[#101013] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+            {magicSent ? (
+              <div className="space-y-4">
+                <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-[#10B981]">
+                  <Mail className="h-5 w-5" />
+                </div>
 
-            <form onSubmit={handleSignIn} className="mt-4 space-y-3">
-              <input
-                type="email"
-                required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-md border border-[#1E2530] bg-[#090B0E] px-3 py-2.5 text-[14px] text-[#E6EDF3] placeholder:text-[#8B949E]/55 focus:border-[#E6EDF3]/60 focus:outline-none"
-              />
-              {error && (
-                <p className="rounded border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 font-mono text-[11px] text-[#FCA5A5]">
-                  {error}
+                <div>
+                  <h1 className="text-[24px] leading-tight font-bold tracking-[-0.03em] text-white">
+                    Check your inbox
+                  </h1>
+                  <p className="mt-2 text-[14.5px] leading-[1.5] text-[#8E8E93]">
+                    We sent a 1-tap sign-in link to{' '}
+                    <span className="font-medium text-[#F5F5F7]">{sentToEmail}</span>.
+                  </p>
+                </div>
+
+                {error && (
+                  <p className="rounded-xl border border-red-500/40 bg-red-950/35 px-3.5 py-2.5 text-[13px] text-red-200">
+                    {error}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-4 pt-1 text-[13px]">
+                  <button
+                    type="button"
+                    disabled={sendingMagic}
+                    onClick={handleResendMagicLink}
+                    className="font-medium text-white transition-colors hover:text-[#D4D4D8] disabled:opacity-50"
+                  >
+                    {resentFlash ? 'Link resent' : sendingMagic ? 'Sending...' : 'Resend link'}
+                  </button>
+                  <span className="text-white/20">·</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMagicSent(false);
+                      setError(null);
+                    }}
+                    className="text-[#8E8E93] transition-colors hover:text-white"
+                  >
+                    Use another email
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h1 className="text-[24px] leading-tight font-bold tracking-[-0.03em] text-white">
+                  Sign in to VisaTrial
+                </h1>
+                <p className="mt-2 text-[14.5px] leading-[1.5] text-[#8E8E93]">
+                  Enter the email you used at checkout. We&apos;ll send a 1-tap link to restore your interviews and notes.
                 </p>
-              )}
-              <button
-                type="submit"
-                className="w-full rounded-md bg-[#E6EDF3] px-4 py-3 text-[14px] font-semibold text-[#090B0E] hover:bg-white"
-              >
-                Load Dossier
-              </button>
-            </form>
 
-            <div className="mt-4 flex items-center justify-between border-t border-[#1E2530] pt-3 font-mono text-[11px]">
-              <button
-                type="button"
-                onClick={handleSendMagicLink}
-                className="text-[#8B949E] underline underline-offset-4 hover:text-[#E6EDF3]"
-              >
-                {magicSent ? 'Access token generated' : 'Send sign-in link'}
-              </button>
+                <form onSubmit={handleRequestSignInLink} className="mt-5 space-y-3.5">
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="name@email.com"
+                    autoComplete="email"
+                    className="h-12 w-full rounded-2xl border border-white/[0.12] bg-[#16161A] px-4 text-[15px] text-white placeholder:text-[#636366] focus:border-white/30 focus:outline-none"
+                  />
+                  {error && (
+                    <p className="rounded-xl border border-red-500/40 bg-red-950/35 px-3.5 py-2.5 text-[13px] text-red-200">
+                      {error}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={sendingMagic}
+                    className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
+                  >
+                    {sendingMagic ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Sending sign-in link...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Send sign-in link</span>
+                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </>
+            )}
+
+            <div className="mt-5 border-t border-white/[0.07] pt-4 text-center">
               <button
                 type="button"
                 onClick={onStartIntake}
-                className="text-[#D97706] hover:underline"
+                className="text-[13px] text-[#8E8E93] transition-colors hover:text-white"
               >
-                Start free 90s test →
+                New here? <span className="font-medium text-white">Step up to Window #4 →</span>
               </button>
             </div>
           </section>
-        ) : loading && !dashboard ? (
-          <div className="flex flex-col items-center gap-2 py-20 font-mono text-xs text-[#8B949E]">
+        ) : !dashboard ? (
+          <div className="flex flex-col items-center gap-2 py-20 text-xs text-[#8E8E93]">
             <Loader2 className="h-5 w-5 animate-spin" />
-            <span>Loading consular records...</span>
+            <span>Loading your training records...</span>
           </div>
         ) : dashboard ? (
           <>
             {/* Account Summary & Launch Card */}
-            <section className="no-print rounded-lg border border-[#1E2530] bg-[#11151C] p-5">
-              <div className="flex items-start justify-between gap-2">
+            <section className="no-print rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+              <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
-                    ACTIVE FILE
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
+                    ACTIVE ACCOUNT
                   </p>
-                  <p className="mt-0.5 truncate font-mono text-[13px] text-[#E6EDF3]">
+                  <p className="mt-0.5 truncate text-[14px] font-medium text-white">
                     {dashboard.user.email}
                   </p>
                 </div>
-                <span className="shrink-0 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[#10B981]">
-                  {dashboard.user.credits_remaining} Credits remaining
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11.5px] font-medium ${
+                    dashboard.user.credits_remaining > 0
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-[#10B981]'
+                      : 'border-white/[0.1] bg-white/[0.05] text-[#A1A1AA]'
+                  }`}
+                >
+                  {dashboard.user.credits_remaining}{' '}
+                  {dashboard.user.credits_remaining === 1 ? 'interview left' : 'interviews left'}
                 </span>
               </div>
 
               {/* Officer Mode Selector */}
               <div className="mt-5 space-y-2">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                   Officer Mode
                 </p>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['standard', 'strict', 'hostile_trap'] as OfficerMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setOfficerMode(m)}
-                      className={`rounded-md border px-2 py-2.5 text-center font-mono text-[10px] font-medium leading-tight transition-colors ${
-                        officerMode === m
-                          ? 'border-[#E6EDF3] bg-[#E6EDF3] text-[#090B0E]'
-                          : 'border-[#1E2530] bg-[#090B0E] text-[#8B949E] hover:text-[#E6EDF3]'
-                      }`}
-                    >
-                      {OFFICER_MODE_LABEL[m]}
-                    </button>
-                  ))}
+                  {(['standard', 'strict', 'hostile_trap'] as OfficerMode[]).map((m) => {
+                    const locked = dashboard.user.credits_remaining === 0 && m !== 'standard';
+                    const active = officerMode === m && !locked;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={locked}
+                        onClick={() => setOfficerMode(m)}
+                        className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-[12px] leading-tight font-medium transition-all ${
+                          locked
+                            ? 'cursor-not-allowed border-white/[0.06] bg-[#08080A] text-[#52525B]'
+                            : active
+                              ? 'border-white bg-white font-semibold text-black'
+                              : 'border-white/[0.08] bg-[#08080A] text-[#A1A1AA] hover:border-white/20 hover:text-white'
+                        }`}
+                      >
+                        {locked && <Lock className="h-3 w-3 shrink-0" />}
+                        <span>{SHORT_OFFICER_LABEL[m]}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Input Mode Toggle */}
               <div className="mt-4 flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
+                <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                   Input Mode
                 </span>
-                <div className="inline-flex rounded border border-[#1E2530] bg-[#090B0E] p-0.5">
+                <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#08080A] p-0.5">
                   <button
                     type="button"
                     onClick={() => setInputMode('voice')}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors ${
                       inputMode === 'voice'
-                        ? 'bg-[#181E27] text-[#E6EDF3]'
-                        : 'text-[#8B949E] hover:text-[#E6EDF3]'
+                        ? 'bg-white/[0.12] text-white'
+                        : 'text-[#8E8E93] hover:text-white'
                     }`}
                   >
-                    <Mic className="h-3 w-3" />
+                    <Mic className="h-3.5 w-3.5" />
                     <span>Voice</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setInputMode('silent')}
-                    className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors ${
                       inputMode === 'silent'
-                        ? 'bg-[#181E27] text-[#E6EDF3]'
-                        : 'text-[#8B949E] hover:text-[#E6EDF3]'
+                        ? 'bg-white/[0.12] text-white'
+                        : 'text-[#8E8E93] hover:text-white'
                     }`}
                   >
-                    <Keyboard className="h-3 w-3" />
+                    <Keyboard className="h-3.5 w-3.5" />
                     <span>Silent</span>
                   </button>
                 </div>
               </div>
 
               {error && (
-                <p className="mt-3 rounded border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 font-mono text-[11px] text-[#FCA5A5]">
+                <p className="mt-3 rounded-xl border border-red-500/40 bg-red-950/35 px-3.5 py-2.5 text-[13px] text-red-200">
                   {error}
                 </p>
               )}
@@ -468,7 +619,7 @@ export function Dashboard({
                   type="button"
                   disabled={starting}
                   onClick={handleStartFull}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-4 py-3.5 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white disabled:opacity-60"
+                  className="group mt-5 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
                 >
                   {starting ? (
                     <>
@@ -477,39 +628,18 @@ export function Dashboard({
                     </>
                   ) : (
                     <>
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>Start Full Training Interview</span>
+                      <span>Start Window #4 interview</span>
+                      <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </>
                   )}
                 </button>
               ) : (
                 <div className="mt-5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8B949E]">
-                      Currency
-                    </span>
-                    <div className="inline-flex rounded border border-[#1E2530] bg-[#090B0E] p-0.5">
-                      {(['USD', 'NGN'] as CurrencyCode[]).map((code) => (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => onCurrencyChange(code)}
-                          className={`rounded px-2 py-0.5 font-mono text-[10px] ${
-                            currency === code
-                              ? 'bg-[#181E27] text-[#E6EDF3]'
-                              : 'text-[#8B949E]'
-                          }`}
-                        >
-                          {code === 'NGN' ? '₦ NGN' : '$ USD'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
                   <button
                     type="button"
                     disabled={buying}
                     onClick={handleBuyBundle}
-                    className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-4 py-3.5 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white disabled:opacity-60"
+                    className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[14.5px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
                   >
                     {buying ? (
                       <>
@@ -517,22 +647,24 @@ export function Dashboard({
                         <span>Unlocking 8 interviews...</span>
                       </>
                     ) : (
-                      <span>Buy 8 Full Interviews — {bundlePriceLabel}</span>
+                      <>
+                        <span>Start full training (8 interviews) · {bundlePriceLabel}</span>
+                        <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                      </>
                     )}
                   </button>
                   {geo?.paymentMode === 'sandbox' && (
-                    <p className="flex items-center justify-center gap-1 font-mono text-[10px] text-[#D97706]">
-                      <ShieldCheck className="h-3 w-3" />
-                      <span>Test checkout mode — instant unlock</span>
+                    <p className="text-center font-mono text-[10px] text-amber-400/75">
+                      Sandbox checkout enabled
                     </p>
                   )}
                   {pendingRef && !buying && (
                     <button
                       type="button"
                       onClick={() => runVerify(pendingRef)}
-                      className="block w-full py-1 text-center font-mono text-[11px] text-[#D97706] underline underline-offset-4"
+                      className="block w-full py-1 text-center text-[13px] font-medium text-amber-400 transition-colors hover:text-amber-300"
                     >
-                      I already paid — Verify now
+                      Already paid? Verify now
                     </button>
                   )}
                 </div>
@@ -541,12 +673,12 @@ export function Dashboard({
 
             {/* Past Trials List */}
             <section className="no-print space-y-3">
-              <h2 className="px-0.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[#8B949E]">
+              <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]">
                 Past Trials ({dashboard.sessions.length})
               </h2>
 
               {dashboard.sessions.length === 0 ? (
-                <div className="rounded-lg border border-[#1E2530] bg-[#11151C] p-5 text-center text-[13px] text-[#8B949E]">
+                <div className="rounded-2xl border border-white/[0.09] bg-[#101013] p-5 text-center text-[13.5px] text-[#8E8E93]">
                   No recorded interviews yet.
                 </div>
               ) : (
@@ -561,23 +693,23 @@ export function Dashboard({
                   return (
                     <div
                       key={session.id}
-                      className="overflow-hidden rounded-lg border border-[#1E2530] bg-[#11151C]"
+                      className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013]"
                     >
                       <button
                         type="button"
                         onClick={() => setExpandedSessionId(expanded ? null : session.id)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#181E27]/60"
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03]"
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2 font-mono text-[11px]">
-                            <span className="font-semibold text-[#E6EDF3]">
+                          <div className="flex items-center gap-2 text-[13.5px]">
+                            <span className="font-semibold text-white">
                               {VISA_TYPE_LABEL[session.intake.visaType as VisaType] ??
                                 session.intake.visaType.toUpperCase()}
                             </span>
-                            <span className="text-[#8B949E]">•</span>
-                            <span className="text-[#8B949E]">{dateText}</span>
+                            <span className="text-[#52525B]">·</span>
+                            <span className="text-[#8E8E93]">{dateText}</span>
                           </div>
-                          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8B949E]">
+                          <p className="mt-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#71717A]">
                             {OFFICER_MODE_LABEL[session.officer_mode]} · {session.status}
                           </p>
                         </div>
@@ -589,64 +721,97 @@ export function Dashboard({
                                 score >= 75
                                   ? 'text-[#10B981]'
                                   : score >= 55
-                                    ? 'text-[#D97706]'
-                                    : 'text-[#DC2626]'
+                                    ? 'text-[#F59E0B]'
+                                    : 'text-[#EF4444]'
                               }`}
                             >
                               {score}/100
                             </span>
                           )}
                           {expanded ? (
-                            <ChevronUp className="h-4 w-4 text-[#8B949E]" />
+                            <ChevronUp className="h-4 w-4 text-[#8E8E93]" />
                           ) : (
-                            <ChevronDown className="h-4 w-4 text-[#8B949E]" />
+                            <ChevronDown className="h-4 w-4 text-[#8E8E93]" />
                           )}
                         </div>
                       </button>
 
                       {expanded && (
-                        <div className="space-y-3 border-t border-[#1E2530] bg-[#090B0E]/60 px-4 py-4">
+                        <div className="space-y-3 border-t border-white/[0.07] bg-[#08080A] px-4 py-4">
                           {session.verdict ? (
                             <>
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#D97706]">
+                                <span
+                                  className={`font-mono text-[11px] font-semibold uppercase tracking-[0.1em] ${
+                                    session.verdict.verdict_status === 'APPROVED_READY'
+                                      ? 'text-[#10B981]'
+                                      : session.verdict.verdict_status === 'BORDERLINE_HIGH_RISK'
+                                        ? 'text-[#F59E0B]'
+                                        : 'text-[#EF4444]'
+                                  }`}
+                                >
                                   {session.verdict.verdict_status.replace(/_/g, ' ')}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => setSlipTarget(session)}
-                                  className="inline-flex items-center gap-1 rounded border border-[#1E2530] bg-[#11151C] px-2.5 py-1 font-mono text-[10px] text-[#E6EDF3] hover:border-[#8B949E]/50"
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#101013] px-3 py-1.5 text-[11.5px] font-medium text-[#F5F5F7] transition-colors hover:border-white/25"
                                 >
-                                  <Share2 className="h-3 w-3" />
-                                  <span>Save 9:16 Slip</span>
+                                  <Share2 className="h-3 w-3 text-[#A1A1AA]" />
+                                  <span>Save verdict slip</span>
                                 </button>
                               </div>
 
-                              <div className="space-y-2.5">
+                              <div className="space-y-3">
                                 {session.verdict.corrections.map((c) => (
                                   <div
                                     key={`${session.id}-${c.turn_number}`}
-                                    className="rounded border border-[#1E2530] bg-[#11151C] p-3 text-[12px]"
+                                    className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#101013]"
                                   >
-                                    <p className="font-mono text-[10px] text-[#8B949E]">
-                                      Q{c.turn_number}: {c.question}
-                                    </p>
-                                    <p className="mt-1.5 text-[#FCA5A5]">
-                                      Said: {c.what_you_said}
-                                    </p>
-                                    <p className="mt-1 text-[#FDE68A]">
-                                      Heard: {c.what_officer_heard}
-                                    </p>
-                                    <p className="mt-1 text-[#6EE7B7]">
-                                      Approved: {c.what_gets_approved}
-                                    </p>
+                                    <div className="border-b border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5">
+                                      <p className="text-[13px] leading-snug font-medium text-white">
+                                        <span className="mr-1.5 font-mono text-[11px] text-[#8E8E93]">
+                                          Q{c.turn_number}
+                                        </span>
+                                        {cleanText(c.question)}
+                                      </p>
+                                    </div>
+
+                                    <div className="divide-y divide-white/[0.06] text-[13px]">
+                                      <div className="border-l-2 border-[#EF4444] bg-[#EF4444]/[0.03] px-3.5 py-2.5">
+                                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#EF4444]">
+                                          You said
+                                        </p>
+                                        <p className="mt-1 leading-[1.45] text-[#E4E4E7]">
+                                          {c.what_you_said}
+                                        </p>
+                                      </div>
+
+                                      <div className="border-l-2 border-[#F59E0B] bg-[#F59E0B]/[0.03] px-3.5 py-2.5">
+                                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#F59E0B]">
+                                          Officer heard
+                                        </p>
+                                        <p className="mt-1 leading-[1.45] text-[#E4E4E7]">
+                                          {c.what_officer_heard}
+                                        </p>
+                                      </div>
+
+                                      <div className="border-l-2 border-[#10B981] bg-[#10B981]/[0.03] px-3.5 py-2.5">
+                                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#10B981]">
+                                          Better answer
+                                        </p>
+                                        <p className="mt-1 leading-[1.45] text-[#E4E4E7]">
+                                          {c.what_gets_approved}
+                                        </p>
+                                      </div>
+                                    </div>
                                   </div>
                                 ))}
                               </div>
                             </>
                           ) : (
-                            <p className="font-mono text-[11px] text-[#8B949E]">
-                              Session in progress (Turn {session.current_turn} / 6).
+                            <p className="text-[12.5px] text-[#8E8E93]">
+                              Session in progress (Turn {session.current_turn} of 6).
                             </p>
                           )}
                         </div>
@@ -658,43 +823,43 @@ export function Dashboard({
             </section>
 
             {/* Printable DS-160 Safe-Answer Cheat Sheet */}
-            <section className="print-only-sheet rounded-lg border border-[#1E2530] bg-[#11151C] p-5">
-              <div className="flex items-start justify-between gap-3 border-b border-[#1E2530] pb-3">
+            <section className="print-only-sheet rounded-2xl border border-white/[0.09] bg-[#101013] p-5">
+              <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                     WINDOW #4 REFERENCE SHEET
                   </p>
-                  <h2 className="mt-0.5 text-base font-bold text-[#E6EDF3]">
+                  <h2 className="mt-1 text-[17px] font-bold tracking-[-0.02em] text-white">
                     DS-160 Safe-Answer Cheat Sheet
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="no-print inline-flex items-center gap-1.5 rounded border border-[#1E2530] bg-[#181E27] px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#E6EDF3] hover:border-[#8B949E]/50"
+                  className="no-print inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:border-white/25"
                 >
-                  <Printer className="h-3.5 w-3.5" />
+                  <Printer className="h-3.5 w-3.5 text-[#A1A1AA]" />
                   <span>Print</span>
                 </button>
               </div>
 
-              <ul className="mt-3 space-y-2.5 text-[13px] leading-relaxed">
+              <ul className="mt-3.5 space-y-2.5 text-[13.5px] leading-[1.5] text-[#E4E4E7]">
                 {cheatPoints.map((point) => (
                   <li key={point} className="flex items-start gap-2.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
                     <span>{point}</span>
                   </li>
                 ))}
               </ul>
 
               {latestCompleted?.verdict?.cheat_sheet_points?.length ? (
-                <div className="mt-4 border-t border-[#1E2530] pt-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8B949E]">
+                <div className="mt-4 border-t border-white/[0.07] pt-3.5">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                     Core 214(b) Rules
                   </p>
-                  <ul className="mt-2 space-y-1.5 text-[12px] text-[#8B949E]">
+                  <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-[#A1A1AA]">
                     {CORE_214B_ESSENTIALS.map((item) => (
-                      <li key={item}>• {item}</li>
+                      <li key={item}>· {item}</li>
                     ))}
                   </ul>
                 </div>
@@ -702,12 +867,12 @@ export function Dashboard({
             </section>
 
             {/* 25% Cash Referral Card */}
-            <section className="no-print rounded-lg border border-[#1E2530] bg-[#11151C] p-5">
-              <div className="flex items-center justify-between">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#10B981]">
+            <section className="no-print rounded-2xl border border-white/[0.09] bg-[#101013] p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#10B981]">
                   25% CASH REFERRAL
                 </p>
-                <span className="font-mono text-[11px] text-[#8B949E]">
+                <span className="font-mono text-[11.5px] text-[#8E8E93]">
                   {dashboard.referralStats.count} referrals ·{' '}
                   {dashboard.referralStats.currency === 'NGN' ? '₦' : '$'}
                   {dashboard.referralStats.totalCommission.toFixed(
@@ -716,42 +881,47 @@ export function Dashboard({
                 </span>
               </div>
 
-              <p className="mt-2 text-[13px] leading-relaxed text-[#8B949E]">
+              <p className="mt-2 text-[13.5px] leading-[1.5] text-[#A1A1AA]">
                 Share your Window #4 link with visa prep groups. Earn 25% cash commission on every completed trial.
               </p>
 
-              <div className="mt-3 flex items-center justify-between gap-2 rounded border border-[#1E2530] bg-[#090B0E] px-3 py-2">
-                <div className="min-w-0">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8B949E]">
-                    Your referral code
-                  </p>
-                  <p className="mt-0.5 font-mono text-[13px] font-bold tracking-[0.12em] text-[#10B981]">
-                    REF: {dashboard.user.referral_code}
-                  </p>
-                </div>
+              {/* Single Clean Copyable Link Row */}
+              <div className="mt-3.5 flex items-center justify-between gap-2 rounded-xl border border-white/[0.09] bg-[#08080A] px-3.5 py-2.5">
+                <span className="min-w-0 truncate font-mono text-[12px] text-[#E4E4E7] select-all">
+                  {referralDisplay}
+                </span>
                 <button
                   type="button"
                   onClick={handleCopyReferral}
-                  className="inline-flex shrink-0 items-center gap-1 rounded border border-[#1E2530] bg-[#181E27] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#E6EDF3] hover:border-[#8B949E]/50"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:border-white/25"
                 >
-                  {copiedRef ? <Check className="h-3.5 w-3.5 text-[#10B981]" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copiedRef ? 'Copied' : 'Copy Link'}</span>
+                  {copiedRef ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#10B981]" />
+                      <span className="text-[#10B981]">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                      <span>Copy</span>
+                    </>
+                  )}
                 </button>
-              </div>
-
-              <div className="mt-2 rounded border border-[#1E2530]/80 bg-[#090B0E]/70 px-3 py-2 font-mono text-[11px] leading-relaxed break-all text-[#E6EDF3]/90 select-all">
-                {referralUrl}
               </div>
 
               <a
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-md border border-[#10B981]/35 bg-[#10B981]/10 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.1em] text-[#10B981] transition-colors hover:bg-[#10B981]/20"
+                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 text-[13.5px] font-semibold text-[#10B981] transition-colors hover:bg-emerald-500/15"
               >
-                <Share2 className="h-3.5 w-3.5" />
+                <Share2 className="h-4 w-4" />
                 <span>Share on WhatsApp</span>
               </a>
+
+              <p className="mt-3 text-center text-[11.5px] leading-snug text-[#636366]">
+                Payouts sent weekly via bank transfer or PayPal · email support@visatrial.com to claim.
+              </p>
             </section>
           </>
         ) : null}
@@ -764,10 +934,13 @@ export function Dashboard({
           open={true}
           onClose={() => setSlipTarget(null)}
           statusLabel={slipMeta.label}
+          stampLine1={slipMeta.line1}
+          stampLine2={slipMeta.line2}
           score={slipTarget.verdict.readiness_score}
           verdictType={slipMeta.type}
           visaType={slipTarget.intake.visaType}
           flagLine={slipTarget.verdict.fatal_moment_summary}
+          referralCode={dashboard?.user.referral_code}
         />
       )}
     </div>

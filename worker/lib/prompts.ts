@@ -218,7 +218,7 @@ export function buildVerdictSystemPrompt(
     '- REQUIRED: Return 3 to 5 distinct correction objects in the "corrections" array (one per turn number, NO duplicates).',
     '- You MUST cover the applicant\'s follow-up answers (Q4, Q5, and Q6 when present) AND include the exact "fatal_moment_turn" in "corrections". Never return only 1 or 2 corrections.',
     '- Use exact turn numbers, exact officer questions, and exact applicant quotes from the transcript.',
-    '- "what_gets_approved" must be a realistic, concise spoken answer under 35 words that fits this applicant\'s actual dossier.',
+    '- NEVER fabricate fake employers (e.g. Interswitch), fake salaries ($142,000), fake dates (e.g. "June 15, 2028"), fake property leases, or fake relatives\' jobs in "what_gets_approved". Base every rewrite strictly on the user\'s real answers and profile. Wherever specific real numbers, dates, job titles, or employers are needed to make an answer concrete, use clear bracketed placeholders the user can fill with their own truth (e.g. "[your uncle\'s exact profession]", "[exact annual income]", "[exact return date]", "[target role in your city]"). Keep rewrites crisp, natural, and speakable in under 15 seconds (under 35 words).',
     '- "cheat_sheet_points" must be 4 to 6 crisp, printable bullet reminders tailored to this applicant\'s risk flags and DS-160.',
     '',
     'OUTPUT FORMAT (strict JSON only, no markdown fences, no extra text):',

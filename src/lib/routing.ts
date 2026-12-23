@@ -59,7 +59,7 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   q3_f1_return: {
     id: 'q3_f1_return',
     src: '/audio/q3_f1_return.mp3',
-    text: 'Be straight with me. Why pay all this money for a degree you can get at home—and what stops you from just staying after graduation?',
+    text: 'Be straight with me. Why pay all this money for a degree you can get at home? What stops you from just staying after graduation?',
     shortLabel: '214(b) • Post-Graduation Intent',
   },
   q3_young_notravel: {
@@ -77,7 +77,7 @@ export const OFFICER_AUDIO_CLIPS: Record<FreeAudioClipId, AudioClipSpec> = {
   q3_strong: {
     id: 'q3_strong',
     src: '/audio/q3_strong.mp3',
-    text: "Plenty of people with good jobs, families, and travel history still overstay. Give me one concrete reason—not a speech—why you can't stay past your return date.",
+    text: "Plenty of people with good jobs, families, and travel history still overstay. Give me one concrete reason, not a speech, why you can't stay past your return date.",
     shortLabel: '214(b) • Overstay Scrutiny',
   },
   cut_silent: {
@@ -294,7 +294,7 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
       clipId: 'cut_ramble',
       text: clip.text,
       needsRetry: false,
-      reason: 'Response hit 25+ seconds. Officers cut off rambling answers to keep interviews under two minutes.',
+      reason: 'Answer ran past 25 seconds. Officers cut off long explanations at the window.',
     };
   }
 
@@ -302,8 +302,8 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     const clip = OFFICER_AUDIO_CLIPS.cut_hesitate;
     const reason =
       turn.dangerWordsFound.length > 0
-        ? `Trigger phrase detected (${turn.dangerWordsFound.slice(0, 2).join(', ')}) — raised immediate 214(b) intent suspicion.`
-        : `Delayed ${turn.hesitationSeconds.toFixed(1)}s before answering under pressure.`;
+        ? `Mentioning "${turn.dangerWordsFound[0]}" on Q3 raises immediate 214(b) immigrant-intent suspicion.`
+        : `Paused ${turn.hesitationSeconds.toFixed(1)}s before answering Q3 under pressure.`;
     return {
       clipId: 'cut_hesitate',
       text: clip.text,
@@ -317,6 +317,6 @@ export function selectCutOffClip(turn: FreeTurnResult): CutOffDecision {
     clipId: 'cut_rehearsed',
     text: clip.text,
     needsRetry: false,
-    reason: 'Delivery sounded overly polished and scripted — officers switch to unscripted follow-up traps.',
+    reason: 'Answer sounded scripted. Officers immediately switch to unscripted follow-up traps.',
   };
 }

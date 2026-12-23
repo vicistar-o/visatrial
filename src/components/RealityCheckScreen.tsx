@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Loader2, ShieldCheck } from 'lucide-react';
-import type {
-  CurrencyCode,
-  GeoPricing,
-  IntakeProfile,
-  VerdictReport,
+import { ArrowRight, Loader2 } from 'lucide-react';
+import {
+  MONEY_STAKES_LABEL,
+  type CurrencyCode,
+  type GeoPricing,
+  type IntakeProfile,
+  type VerdictReport,
 } from '../types/visatrial';
-import { MONEY_STAKES_LABEL } from '../types/visatrial';
 import { initPayment, verifyPayment } from '../lib/api';
 import { getOrCreateAnonymousSessionId, getRefCode } from '../lib/storage';
 
@@ -33,7 +33,7 @@ interface RealityCheckScreenProps {
   currency: CurrencyCode;
   geo: GeoPricing | null;
   sessionId: string | null;
-  onCurrencyChange: (currency: CurrencyCode) => void;
+  onCurrencyChange?: (currency: CurrencyCode) => void;
   onUpgraded: (email: string) => void;
   onGoToDashboard: () => void;
 }
@@ -45,7 +45,6 @@ export function RealityCheckScreen({
   currency,
   geo,
   sessionId,
-  onCurrencyChange,
   onUpgraded,
   onGoToDashboard,
 }: RealityCheckScreenProps) {
@@ -53,7 +52,10 @@ export function RealityCheckScreen({
   const [error, setError] = useState<string | null>(null);
   const [pendingRef, setPendingRef] = useState<string | null>(null);
 
-  const moneyStakesLabel = MONEY_STAKES_LABEL[intake.moneyStakes];
+  const moneyStakesLabel =
+    intake.visaType === 'b1b2' && intake.moneyStakes === '535'
+      ? '$500+'
+      : MONEY_STAKES_LABEL[intake.moneyStakes];
   const isStrongScore = verdict.readiness_score >= 75;
 
   const usdPrice = geo?.pricing.step2.usd ?? 14.99;
@@ -128,54 +130,53 @@ export function RealityCheckScreen({
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#090B0E] px-5 py-12 text-[#E6EDF3]">
+    <div className="flex min-h-[100dvh] flex-col bg-[#050507] px-5 py-10 font-sans text-[#F5F5F7]">
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between">
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
-          <span>SCORE: {verdict.readiness_score} / 100</span>
-          <div className="inline-flex rounded border border-[#1E2530] bg-[#11151C] p-0.5">
-            {(['USD', 'NGN'] as CurrencyCode[]).map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => onCurrencyChange(code)}
-                className={`rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                  currency === code
-                    ? 'bg-[#181E27] text-[#E6EDF3]'
-                    : 'text-[#8B949E] hover:text-[#E6EDF3]'
-                }`}
-              >
-                {code === 'NGN' ? '₦ NGN' : '$ USD'}
-              </button>
-            ))}
-          </div>
+        {/* Clean Minimal Score Header (No Currency Toggle) */}
+        <div className="font-mono text-[11px] uppercase tracking-[0.14em]">
+          <span className="text-[#71717A]">SCORE · </span>
+          <span
+            className={`font-semibold ${
+              isStrongScore ? 'text-[#F59E0B]' : 'text-[#EF4444]'
+            }`}
+          >
+            {verdict.readiness_score} / 100
+          </span>
         </div>
 
-        <div className="fade-up my-16 space-y-6">
-          <h1 className="text-[40px] leading-[1.06] font-bold tracking-tight text-[#E6EDF3] sm:text-[48px]">
+        {/* Centerpiece Copy */}
+        <div className="fade-up my-12 space-y-6">
+          <h1 className="text-[42px] leading-[1.05] font-bold tracking-[-0.03em] text-white sm:text-[48px]">
             {isStrongScore ? 'Not yet.' : 'Honestly? No.'}
           </h1>
 
           {isStrongScore ? (
-            <p className="text-[16px] leading-[1.7] text-[#8B949E]">
-              You handled the basic questions fine, but you haven&apos;t dealt with a hostile officer cutting you off on your sponsor and return ties yet. 1 in 3 booths is an impatient officer who looks for contradictions. Don&apos;t risk {moneyStakesLabel} on luck.
-            </p>
+            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6]">
+              <p>
+                You handled a standard officer well. Problem is, you don&apos;t pick who&apos;s behind the glass.
+              </p>
+              <p>
+                Roughly 1 in 3 embassy windows is a hostile officer who cuts you off mid-sentence and hunts contradictions in your sponsor and return ties. Don&apos;t risk{' '}
+                <span className="font-semibold text-white">{moneyStakesLabel}</span> hoping you draw an easy window.
+              </p>
+            </div>
           ) : (
-            <p className="text-[16px] leading-[1.7] text-[#8B949E]">
-              That was just the beginning. We fixed a few answers today, sure—but the way you&apos;re answering right now? When you actually stand at that embassy window, you&apos;re probably going to freeze up, get rejected, and lose your {moneyStakesLabel}. Don&apos;t walk in there hoping you get lucky. Go through the full training so we can hit you with every follow-up and coach every answer until you don&apos;t slip up.
-            </p>
+            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6]">
+              <p>
+                That was just the beginning. We fixed a few answers today, sure, but the way you&apos;re answering right now? When you stand at that embassy glass, you&apos;re probably going to freeze up, get rejected, and lose your{' '}
+                <span className="font-semibold text-white">{moneyStakesLabel}</span>.
+              </p>
+              <p>
+                Don&apos;t walk in there hoping you get lucky. Go through the full training so we can hit you with every follow-up and coach every answer until you don&apos;t slip up.
+              </p>
+            </div>
           )}
         </div>
 
-        <div className="space-y-4">
-          {geo?.paymentMode === 'sandbox' && (
-            <div className="inline-flex items-center gap-1.5 rounded border border-[#D97706]/30 bg-[#D97706]/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[#D97706]">
-              <ShieldCheck className="h-3 w-3" />
-              <span>Test checkout mode — instant unlock</span>
-            </div>
-          )}
-
+        {/* Bottom CTA & Quiet Escape */}
+        <div className="space-y-3.5">
           {error && (
-            <p className="rounded border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2 font-mono text-[11px] text-[#FCA5A5]">
+            <p className="rounded-xl border border-red-500/40 bg-red-950/35 px-3.5 py-2.5 text-[13px] text-red-200">
               {error}
             </p>
           )}
@@ -184,7 +185,7 @@ export function RealityCheckScreen({
             type="button"
             disabled={busy}
             onClick={handleCheckout}
-            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-5 py-4 text-[15px] font-semibold text-[#090B0E] transition-colors hover:bg-white disabled:opacity-60"
+            className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
           >
             {busy ? (
               <>
@@ -192,21 +193,30 @@ export function RealityCheckScreen({
                 <span>Processing...</span>
               </>
             ) : (
-              <span>Start full training — {priceLabel}</span>
+              <>
+                <span>Start full training · {priceLabel}</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </>
             )}
           </button>
 
-          <p className="text-center text-[12px] leading-relaxed text-[#8B949E]">
-            8 full interviews with strict &amp; impatient officers. We correct every answer until you&apos;re actually ready.
+          <p className="text-center text-[12.5px] leading-relaxed text-[#8E8E93]">
+            8 full interviews with strict &amp; impatient officers. One-time, no subscription.
           </p>
+
+          {geo?.paymentMode === 'sandbox' && (
+            <p className="text-center font-mono text-[10px] text-amber-400/75">
+              Sandbox checkout enabled
+            </p>
+          )}
 
           {pendingRef && !busy && (
             <button
               type="button"
               onClick={() => runVerify(pendingRef)}
-              className="block w-full py-1.5 text-center font-mono text-[11px] text-[#D97706] underline underline-offset-4"
+              className="block w-full py-1 text-center text-[13px] font-medium text-amber-400 transition-colors hover:text-amber-300"
             >
-              I already paid — Verify now
+              Already paid? Verify now
             </button>
           )}
 
@@ -214,7 +224,7 @@ export function RealityCheckScreen({
             <button
               type="button"
               onClick={onGoToDashboard}
-              className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#8B949E] transition-colors hover:text-[#E6EDF3]"
+              className="text-xs text-[#636366] transition-colors hover:text-[#A1A1AA]"
             >
               Go to my dashboard
             </button>

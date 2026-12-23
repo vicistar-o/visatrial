@@ -211,7 +211,7 @@ interviewRoutes.post('/resume-q4', async (c) => {
     });
   }
 
-  let turns = existingTurns.length > 0 ? [...existingTurns] : buildQ1ToQ3Turns(safeParseJson(typeof q1ToQ3Raw === 'string' ? q1ToQ3Raw : null, []));
+  const turns = existingTurns.length > 0 ? [...existingTurns] : buildQ1ToQ3Turns(safeParseJson(typeof q1ToQ3Raw === 'string' ? q1ToQ3Raw : null, []));
   const q3Existing = turns.find((t) => t.role === 'applicant' && t.turnNumber === 3);
   let q3Transcript = q3Existing?.text || '';
 

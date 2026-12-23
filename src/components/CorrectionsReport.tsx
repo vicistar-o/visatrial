@@ -1,4 +1,4 @@
-import { Award, CheckCircle2, FileWarning, RotateCcw, Share2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileWarning, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import type { IntakeProfile, VerdictReport } from '../types/visatrial';
 import { SlipCardModal } from './SlipCardModal';
@@ -13,6 +13,10 @@ interface CorrectionsReportProps {
   onStartAnother: () => void;
 }
 
+function cleanQuestionText(text: string): string {
+  return text.replace(/\s*—\s*and\s+/gi, '. ').replace(/\s*—\s*/g, ', ');
+}
+
 export function CorrectionsReport({
   verdict,
   intake,
@@ -23,173 +27,265 @@ export function CorrectionsReport({
 }: CorrectionsReportProps) {
   const [slipOpen, setSlipOpen] = useState(false);
 
+  const isApprovedScore = verdict.readiness_score >= 85;
+  const isApprovedVerdict = isApprovedScore || verdict.verdict_status === 'APPROVED_READY';
+  const hasFullTraining = !isFirstTrial;
+
   const stampConfig =
-    verdict.verdict_status === 'REFUSED_214B'
+    verdict.verdict_status === 'REFUSED_214B' && !isApprovedScore
       ? {
-          label: 'REFUSED — SECTION 214(b)',
+          line1: 'REFUSED',
+          line2: 'SECTION 214(B)',
+          slipLabel: 'REFUSED · SECTION 214(B)',
           slipType: 'refused' as const,
-          border: 'border-[#DC2626]',
-          text: 'text-[#DC2626]',
-          bg: 'bg-[#DC2626]/10',
+          border: 'border-[#EF4444]',
+          text: 'text-[#EF4444]',
+          bg: 'bg-[#EF4444]/10',
         }
-      : verdict.verdict_status === 'BORDERLINE_HIGH_RISK'
-        ? {
-            label: 'BORDERLINE — HIGH RISK',
-            slipType: 'borderline' as const,
-            border: 'border-[#D97706]',
-            text: 'text-[#D97706]',
-            bg: 'bg-[#D97706]/10',
-          }
+      : isApprovedVerdict
+        ? hasFullTraining
+          ? {
+              line1: 'APPROVED',
+              line2: 'WINDOW 4 READY',
+              slipLabel: 'APPROVED · WINDOW 4 READY',
+              slipType: 'approved' as const,
+              border: 'border-[#10B981]',
+              text: 'text-[#10B981]',
+              bg: 'bg-[#10B981]/10',
+            }
+          : {
+              line1: 'PASSED',
+              line2: 'STANDARD OFFICER',
+              slipLabel: 'PASSED · STANDARD OFFICER',
+              slipType: 'approved' as const,
+              border: 'border-[#10B981]',
+              text: 'text-[#10B981]',
+              bg: 'bg-[#10B981]/10',
+            }
         : {
-            label: 'APPROVED — READY',
-            slipType: 'approved' as const,
-            border: 'border-[#10B981]',
-            text: 'text-[#10B981]',
-            bg: 'bg-[#10B981]/10',
+            line1: 'BORDERLINE',
+            line2: 'HIGH RISK',
+            slipLabel: 'BORDERLINE · HIGH RISK',
+            slipType: 'borderline' as const,
+            border: 'border-[#F59E0B]',
+            text: 'text-[#F59E0B]',
+            bg: 'bg-[#F59E0B]/10',
           };
 
   const scoreColor =
     verdict.readiness_score >= 75
       ? 'text-[#10B981]'
       : verdict.readiness_score >= 55
-        ? 'text-[#D97706]'
-        : 'text-[#DC2626]';
+        ? 'text-[#F59E0B]'
+        : 'text-[#EF4444]';
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#090B0E] text-[#E6EDF3]">
-      <header className="sticky top-0 z-20 border-b border-[#1E2530] bg-[#090B0E]/95 px-4 py-3 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em]">
-          <span className="text-[#8B949E]">CONFIDENTIAL DEBRIEF</span>
+    <div className="flex min-h-[100dvh] flex-col bg-[#050507] font-sans text-[#F5F5F7]">
+      <header className="sticky top-0 z-20 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
+        <div className="mx-auto flex max-w-lg items-center justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
+            CONFIDENTIAL DEBRIEF
+          </span>
           <button
             type="button"
             onClick={() => setSlipOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded border border-[#1E2530] bg-[#11151C] px-2.5 py-1 text-[#E6EDF3] transition-colors hover:border-[#8B949E]/50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#101013] px-3 py-1.5 text-[12px] font-medium text-[#F5F5F7] transition-colors hover:border-white/25"
           >
-            <Share2 className="h-3 w-3" />
-            <span>Save 9:16 Slip</span>
+            <Share2 className="h-3.5 w-3.5 text-[#A1A1AA]" />
+            <span>Save verdict slip</span>
           </button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg flex-1 space-y-5 px-4 py-6">
+      <main className="mx-auto w-full max-w-lg flex-1 space-y-5 px-5 py-6">
         {/* Verdict Stamp Card */}
-        <section className="rounded-lg border border-[#1E2530] bg-[#11151C] p-5">
+        <section className="rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B949E]">
+              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                 WINDOW #4 DETERMINATION
               </p>
               <div
-                className={`stamp-animate mt-2 inline-block rounded border-2 px-3 py-1.5 font-mono text-[12px] font-bold uppercase tracking-[0.12em] ${stampConfig.border} ${stampConfig.bg} ${stampConfig.text}`}
+                className={`stamp-animate mt-3 inline-flex flex-col items-center justify-center rounded-lg border-2 px-4 py-2 text-center ${stampConfig.border} ${stampConfig.bg} ${stampConfig.text}`}
               >
-                {stampConfig.label}
+                <span className="text-[17px] leading-none font-extrabold tracking-[0.12em]">
+                  {stampConfig.line1}
+                </span>
+                <span className="mt-1 font-mono text-[10px] font-semibold tracking-[0.16em] opacity-90">
+                  {stampConfig.line2}
+                </span>
               </div>
             </div>
 
             <div className="shrink-0 text-right">
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8B949E]">
-                Readiness Score
+              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
+                Readiness
               </p>
-              <p className={`mt-1 font-mono text-3xl font-bold tabular-nums ${scoreColor}`}>
+              <p className={`mt-1.5 font-mono text-3xl font-bold tabular-nums ${scoreColor}`}>
                 {verdict.readiness_score}
-                <span className="text-sm text-[#8B949E]"> / 100</span>
+                <span className="text-sm text-[#71717A]"> / 100</span>
               </p>
             </div>
           </div>
 
-          <div className="mt-5 rounded-md border border-[#1E2530] bg-[#090B0E] p-3.5">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#D97706]">
-              <FileWarning className="h-3.5 w-3.5" />
-              <span>Fatal Moment · Question #{verdict.fatal_moment_turn}</span>
-            </div>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#E6EDF3]">
+          <div className="mt-5 rounded-xl border border-white/[0.07] bg-[#08080A] p-4">
+            {isApprovedScore ? (
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#10B981]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Officer Note · Question <span className="font-mono">#{verdict.fatal_moment_turn}</span>
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-amber-400">
+                <FileWarning className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Fatal Moment · Question <span className="font-mono">#{verdict.fatal_moment_turn}</span>
+                </span>
+              </div>
+            )}
+            <p className="mt-1.5 text-[14px] leading-[1.5] text-[#E4E4E7]">
               {verdict.fatal_moment_summary}
             </p>
           </div>
         </section>
 
         {/* Line-by-line Corrections */}
-        <section className="space-y-3">
+        <section className="space-y-3.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8B949E]">
-              Turn-by-Turn Corrections ({verdict.corrections.length})
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]">
+              Turn-by-Turn {isApprovedScore ? 'Review' : 'Corrections'} ({verdict.corrections.length})
             </h2>
           </div>
 
-          {verdict.corrections.map((item) => (
-            <article
-              key={`${item.turn_number}-${item.question}`}
-              className="overflow-hidden rounded-lg border border-[#1E2530] bg-[#11151C]"
-            >
-              <div className="border-b border-[#1E2530] bg-[#181E27]/60 px-4 py-2.5">
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8B949E]">
-                  Question #{item.turn_number}
-                </span>
-                <p className="mt-0.5 text-[13px] font-medium text-[#E6EDF3]">
-                  {item.question}
-                </p>
-              </div>
-
-              <div className="divide-y divide-[#1E2530] text-[13px]">
-                <div className="border-l-2 border-[#DC2626] bg-[#DC2626]/[0.04] px-4 py-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#DC2626]">
-                    What you said
-                  </p>
-                  <p className="mt-1 leading-relaxed text-[#E6EDF3]">
-                    {item.what_you_said}
+          {verdict.corrections.map((item) => {
+            const strongTurn = Boolean(item.is_strong) || isApprovedScore;
+            return (
+              <article
+                key={`${item.turn_number}-${item.question}`}
+                className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013]"
+              >
+                <div className="border-b border-white/[0.07] bg-white/[0.025] px-4 py-3">
+                  <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#8E8E93]">
+                    Question #{item.turn_number}
+                  </span>
+                  <p className="mt-1 text-[14.5px] leading-[1.45] font-medium text-white">
+                    {cleanQuestionText(item.question)}
                   </p>
                 </div>
 
-                <div className="border-l-2 border-[#D97706] bg-[#D97706]/[0.04] px-4 py-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#D97706]">
-                    What the officer heard
-                  </p>
-                  <p className="mt-1 leading-relaxed text-[#E6EDF3]/90">
-                    {item.what_officer_heard}
-                  </p>
-                </div>
-
-                <div className="border-l-2 border-[#10B981] bg-[#10B981]/[0.04] px-4 py-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#10B981]">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>What gets approved</span>
+                <div className="divide-y divide-white/[0.07] text-[14px]">
+                  <div
+                    className={`border-l-2 px-4 py-3 ${
+                      strongTurn
+                        ? 'border-white/15 bg-white/[0.025]'
+                        : 'border-[#EF4444] bg-[#EF4444]/[0.04]'
+                    }`}
+                  >
+                    <p
+                      className={`text-[10.5px] font-semibold uppercase tracking-[0.1em] ${
+                        strongTurn ? 'text-[#A1A1AA]' : 'text-[#EF4444]'
+                      }`}
+                    >
+                      What you said
+                    </p>
+                    <p className="mt-1 leading-[1.5] text-[#E4E4E7]">
+                      {item.what_you_said}
+                    </p>
                   </div>
-                  <p className="mt-1 leading-relaxed text-[#E6EDF3]">
-                    {item.what_gets_approved}
-                  </p>
+
+                  <div
+                    className={`border-l-2 px-4 py-3 ${
+                      strongTurn
+                        ? 'border-[#10B981]/50 bg-[#10B981]/[0.03]'
+                        : 'border-[#F59E0B] bg-[#F59E0B]/[0.04]'
+                    }`}
+                  >
+                    <p
+                      className={`text-[10.5px] font-semibold uppercase tracking-[0.1em] ${
+                        strongTurn ? 'text-[#10B981]/90' : 'text-[#F59E0B]'
+                      }`}
+                    >
+                      What the officer heard
+                    </p>
+                    <p className="mt-1 leading-[1.5] text-[#D4D4D8]">
+                      {item.what_officer_heard}
+                    </p>
+                  </div>
+
+                  <div className="border-l-2 border-[#10B981] bg-[#10B981]/[0.04] px-4 py-3">
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#10B981]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{strongTurn ? 'Even sharper version' : 'What gets approved'}</span>
+                    </div>
+                    <p className="mt-1 leading-[1.5] text-[#F5F5F7]">
+                      {item.what_gets_approved}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </section>
 
-        {/* Bottom CTA */}
-        <section className="pt-2">
-          {isFirstTrial ? (
-            <button
-              type="button"
-              onClick={onRealityCheck}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-5 py-3.5 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white"
-            >
-              <span>Am I ready for the real embassy? →</span>
-            </button>
+        {/* Tier & Verdict-Aware Bottom CTA */}
+        <section className="pt-2 pb-2">
+          {!hasFullTraining ? (
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={onRealityCheck}
+                className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
+              >
+                <span>
+                  {isApprovedScore
+                    ? 'Can you survive a Hostile Officer?'
+                    : 'Am I ready for the real embassy?'}
+                </span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="block w-full py-1 text-center text-[12.5px] text-[#71717A] transition-colors hover:text-[#D4D4D8]"
+              >
+                Go to dashboard
+              </button>
+            </div>
+          ) : isApprovedScore ? (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setSlipOpen(true)}
+                className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
+              >
+                <span>Share my Approved slip</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDashboard}
+                className="flex h-12 w-full items-center justify-center rounded-2xl border border-white/[0.1] bg-[#101013] px-5 text-[14px] font-medium text-[#E4E4E7] transition-colors hover:border-white/25"
+              >
+                Back to dashboard
+              </button>
+            </div>
           ) : (
             <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={onStartAnother}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-[#E6EDF3] px-5 py-3.5 text-[14px] font-semibold text-[#090B0E] transition-colors hover:bg-white"
+                className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
               >
-                <RotateCcw className="h-4 w-4" />
-                <span>Start another trial</span>
+                <span>Start next trial</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </button>
               <button
                 type="button"
                 onClick={onOpenDashboard}
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-[#1E2530] bg-[#11151C] px-5 py-3 text-[13px] font-medium text-[#E6EDF3] transition-colors hover:border-[#8B949E]/50"
+                className="flex h-12 w-full items-center justify-center rounded-2xl border border-white/[0.1] bg-[#101013] px-5 text-[14px] font-medium text-[#E4E4E7] transition-colors hover:border-white/25"
               >
-                <Award className="h-4 w-4 text-[#8B949E]" />
-                <span>Back to dashboard</span>
+                Back to dashboard
               </button>
             </div>
           )}
@@ -201,7 +297,9 @@ export function CorrectionsReport({
       <SlipCardModal
         open={slipOpen}
         onClose={() => setSlipOpen(false)}
-        statusLabel={stampConfig.label}
+        statusLabel={stampConfig.slipLabel}
+        stampLine1={stampConfig.line1}
+        stampLine2={stampConfig.line1 === 'APPROVED' ? 'WINDOW 4 PASS' : stampConfig.line2}
         score={verdict.readiness_score}
         verdictType={stampConfig.slipType}
         visaType={intake.visaType}

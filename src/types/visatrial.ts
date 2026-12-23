@@ -105,6 +105,7 @@ export interface CorrectionItem {
   what_you_said: string;
   what_officer_heard: string;
   what_gets_approved: string;
+  is_strong?: boolean;
 }
 
 export interface VerdictReport {
