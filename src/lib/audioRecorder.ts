@@ -595,9 +595,205 @@ const KEYBOARD_FX_CLIPS = [
   '/audio/fx_keyboard_4.mp3',
 ] as const;
 
+export const PRIORITY_AUDIO_URLS = [
+  '/audio/fx_embassy_room.mp3',
+  ...KEYBOARD_FX_CLIPS,
+  '/audio/q1_f1.mp3',
+  '/audio/q1_b1b2.mp3',
+  '/audio/q1_j1.mp3',
+  '/audio/cut_silent.mp3',
+] as const;
+
+export const SECONDARY_AUDIO_URLS = [
+  '/audio/q2_refusal.mp3',
+  '/audio/q2_relative.mp3',
+  '/audio/q2_parents.mp3',
+  '/audio/q2_self.mp3',
+  '/audio/q2_org.mp3',
+  '/audio/q3_f1_return.mp3',
+  '/audio/q3_young_notravel.mp3',
+  '/audio/q3_thin_work.mp3',
+  '/audio/q3_strong.mp3',
+  '/audio/cut_ramble.mp3',
+  '/audio/cut_hesitate.mp3',
+  '/audio/cut_quiet.mp3',
+  '/audio/cut_trigger.mp3',
+  '/audio/cut_rehearsed.mp3',
+] as const;
+
+// Deduplicated RAM caches so audio never stalls or clips at playback start.
+const rawAudioCache = new Map<string, Promise<ArrayBuffer>>();
+const resolvedRawAudio = new Map<string, ArrayBuffer>();
+const decodedBufferCache = new Map<string, AudioBuffer>();
+const cachedBlobUrlMap = new Map<string, string>();
+let preloadQueueStarted = false;
+
+interface IntercomFilterChain {
+  ctx: AudioContext;
+  input: AudioNode;
+  outputGain: GainNode;
+}
+let intercomChain: IntercomFilterChain | null = null;
+
+function getOrCreateAudioContext(): AudioContext | null {
+  const Ctor = getAudioContextConstructor();
+  if (!Ctor) {
+    return null;
+  }
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new Ctor();
+    intercomChain = null;
+  }
+  return sharedAudioContext;
+}
+
+function getIntercomChain(ctx: AudioContext): IntercomFilterChain {
+  if (intercomChain && intercomChain.ctx === ctx) {
+    return intercomChain;
+  }
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.value = 280;
+  highpass.Q.value = 0.7;
+
+  const lowpass = ctx.createBiquadFilter();
+  lowpass.type = 'lowpass';
+  lowpass.frequency.value = 3800;
+  lowpass.Q.value = 0.7;
+
+  const gain = ctx.createGain();
+  gain.gain.value = 1.08;
+
+  highpass.connect(lowpass);
+  lowpass.connect(gain);
+  gain.connect(ctx.destination);
+
+  intercomChain = { ctx, input: highpass, outputGain: gain };
+  return intercomChain;
+}
+
+function fetchAudioBuffer(url: string): Promise<ArrayBuffer> {
+  const existing = rawAudioCache.get(url);
+  if (existing) {
+    return existing;
+  }
+  if (typeof fetch !== 'function') {
+    return Promise.reject(new Error('Fetch unavailable'));
+  }
+
+  const init = {
+    cache: 'force-cache' as const,
+    priority: 'low' as const,
+  };
+
+  const promise = fetch(url, init)
+    .then((res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} for ${url}`);
+      }
+      return res.arrayBuffer();
+    })
+    .then((buf) => {
+      resolvedRawAudio.set(url, buf);
+      return buf;
+    })
+    .catch((err) => {
+      rawAudioCache.delete(url);
+      throw err;
+    });
+
+  rawAudioCache.set(url, promise);
+  return promise;
+}
+
+function getCachedBlobUrl(url: string): string | null {
+  const existing = cachedBlobUrlMap.get(url);
+  if (existing) {
+    return existing;
+  }
+  const raw = resolvedRawAudio.get(url);
+  if (!raw || typeof URL === 'undefined' || typeof Blob === 'undefined') {
+    return null;
+  }
+  try {
+    const blobUrl = URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' }));
+    cachedBlobUrlMap.set(url, blobUrl);
+    return blobUrl;
+  } catch {
+    return null;
+  }
+}
+
+async function decodeCachedBuffer(url: string, ctx: AudioContext): Promise<AudioBuffer> {
+  const cached = decodedBufferCache.get(url);
+  if (cached) {
+    return cached;
+  }
+  const raw = await fetchAudioBuffer(url);
+  // Copy buffer before decodeAudioData because some browsers detach the input ArrayBuffer.
+  const decoded = await ctx.decodeAudioData(raw.slice(0));
+  decodedBufferCache.set(url, decoded);
+  return decoded;
+}
+
+function decodeBase64ToArrayBuffer(base64: string): ArrayBuffer {
+  const cleaned = base64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+export async function preloadAudioUrls(urls: readonly string[], concurrency = 3): Promise<void> {
+  if (typeof fetch !== 'function' || urls.length === 0) {
+    return;
+  }
+  const unique = Array.from(new Set(urls));
+  for (let i = 0; i < unique.length; i += concurrency) {
+    const chunk = unique.slice(i, i + concurrency);
+    await Promise.allSettled(chunk.map((url) => fetchAudioBuffer(url)));
+  }
+}
+
+export function prioritizeAudioUrls(urls: readonly string[]): void {
+  if (typeof fetch !== 'function' || urls.length === 0) {
+    return;
+  }
+  for (const url of urls) {
+    void fetchAudioBuffer(url).catch(() => {
+      // Non-blocking best-effort preload
+    });
+  }
+}
+
+export function preloadAllEmbassyAudio(): void {
+  if (preloadQueueStarted || typeof window === 'undefined' || typeof fetch !== 'function') {
+    return;
+  }
+  preloadQueueStarted = true;
+
+  const start = (): void => {
+    void preloadAudioUrls(PRIORITY_AUDIO_URLS, 3).then(() =>
+      preloadAudioUrls(SECONDARY_AUDIO_URLS, 3),
+    );
+  };
+
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(start, { timeout: 600 });
+  } else {
+    window.setTimeout(start, 150);
+  }
+}
+
 export class EmbassyAudioPlayer {
   private muted = false;
   private activeAudio: HTMLAudioElement | null = null;
+  private activeBufferSource: AudioBufferSourceNode | null = null;
   private ambienceAudio: HTMLAudioElement | null = null;
   private fxAudio: HTMLAudioElement | null = null;
   private lastKeyboardIdx = -1;
@@ -621,6 +817,13 @@ export class EmbassyAudioPlayer {
     if (this.fxAudio) {
       this.fxAudio.muted = muted;
     }
+    if (intercomChain) {
+      try {
+        intercomChain.outputGain.gain.value = muted ? 0 : 1.08;
+      } catch {
+        // ignore
+      }
+    }
     if (muted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -640,8 +843,9 @@ export class EmbassyAudioPlayer {
       return;
     }
     this.ambienceVolume = volume;
+    const resolvedSrc = getCachedBlobUrl(src) ?? src;
     if (!this.ambienceAudio) {
-      const audio = new Audio(src);
+      const audio = new Audio(resolvedSrc);
       audio.loop = true;
       audio.preload = 'auto';
       this.ambienceAudio = audio;
@@ -685,15 +889,16 @@ export class EmbassyAudioPlayer {
       return;
     }
     const chosenSrc = src ?? this.pickKeyboardClip();
+    const resolvedSrc = getCachedBlobUrl(chosenSrc) ?? chosenSrc;
     try {
       if (!this.fxAudio) {
-        this.fxAudio = new Audio(chosenSrc);
+        this.fxAudio = new Audio(resolvedSrc);
         this.fxAudio.preload = 'auto';
       } else {
         this.fxAudio.pause();
         this.fxAudio.currentTime = 0;
-        if (!this.fxAudio.src.endsWith(chosenSrc)) {
-          this.fxAudio.src = chosenSrc;
+        if (this.fxAudio.src !== resolvedSrc && !this.fxAudio.src.endsWith(resolvedSrc)) {
+          this.fxAudio.src = resolvedSrc;
         }
       }
       this.fxAudio.playbackRate = src ? 1 : 0.95 + Math.random() * 0.1;
@@ -706,11 +911,36 @@ export class EmbassyAudioPlayer {
   }
 
   public async playClip(src: string): Promise<void> {
-    if (typeof Audio === 'undefined' || this.muted) {
+    if (this.muted) {
       return;
     }
     this.stopActive();
-    await this.playSource(src);
+
+    // Primary path: sample-accurate Web Audio AudioBufferSourceNode through
+    // the reusable intercom filter graph (zero clipped starts or streaming lag).
+    try {
+      const ctx = getOrCreateAudioContext();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {
+            // Fall through to HTMLAudio if gesture unlock hasn't occurred
+          });
+        }
+        if (ctx.state === 'running') {
+          const decoded = await decodeCachedBuffer(src, ctx);
+          await this.playDecodedBuffer(ctx, decoded);
+          return;
+        }
+      }
+    } catch {
+      // Fall through to cached Blob/HTMLAudio playback
+    }
+
+    if (typeof Audio === 'undefined') {
+      return;
+    }
+    const fallbackSrc = getCachedBlobUrl(src) ?? src;
+    await this.playHtmlAudio(fallbackSrc);
   }
 
   public async playBase64Mp3(base64: string | null, fallbackText?: string): Promise<void> {
@@ -719,14 +949,36 @@ export class EmbassyAudioPlayer {
     }
     this.stopActive();
 
-    if (base64 && typeof Audio !== 'undefined') {
-      const cleaned = base64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
-      const src = `data:audio/mp3;base64,${cleaned}`;
+    if (base64) {
+      // Primary path: decode straight into Web Audio RAM buffer for crisp, unclipped start.
       try {
-        await this.playSource(src);
-        return;
+        const ctx = getOrCreateAudioContext();
+        if (ctx) {
+          if (ctx.state === 'suspended') {
+            await ctx.resume().catch(() => {
+              // ignore
+            });
+          }
+          if (ctx.state === 'running') {
+            const raw = decodeBase64ToArrayBuffer(base64);
+            const decoded = await ctx.decodeAudioData(raw.slice(0));
+            await this.playDecodedBuffer(ctx, decoded);
+            return;
+          }
+        }
       } catch {
-        // Fall through to speechSynthesis fallback
+        // Fall through to HTMLAudio data URI
+      }
+
+      if (typeof Audio !== 'undefined') {
+        const cleaned = base64.replace(/^data:audio\/[^;]+;base64,/, '').trim();
+        const src = `data:audio/mp3;base64,${cleaned}`;
+        try {
+          await this.playHtmlAudio(src);
+          return;
+        } catch {
+          // Fall through to speechSynthesis fallback
+        }
       }
     }
 
@@ -814,63 +1066,50 @@ export class EmbassyAudioPlayer {
     });
   }
 
-  private playSource(src: string): Promise<void> {
+  private playDecodedBuffer(ctx: AudioContext, buffer: AudioBuffer): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const chain = getIntercomChain(ctx);
+      chain.outputGain.gain.value = this.muted ? 0 : 1.08;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(chain.input);
+      this.activeBufferSource = source;
+
+      let settled = false;
+      const done = (): void => {
+        if (settled) return;
+        settled = true;
+        if (this.activeBufferSource === source) {
+          this.activeBufferSource = null;
+        }
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
+        resolve();
+      };
+
+      source.onended = done;
+      try {
+        source.start(0);
+      } catch {
+        done();
+      }
+    });
+  }
+
+  private playHtmlAudio(src: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const audio = new Audio(src);
       audio.muted = this.muted;
       audio.preload = 'auto';
       this.activeAudio = audio;
 
-      // Subtle embassy intercom glass filter (~280Hz highpass + ~3800Hz lowpass)
-      // applied consistently to both free Q1-Q3 MP3s and live paid Flux TTS audio.
-      let filterSource: MediaElementAudioSourceNode | null = null;
-      let highpass: BiquadFilterNode | null = null;
-      let lowpass: BiquadFilterNode | null = null;
-      let gain: GainNode | null = null;
-      try {
-        const Ctor = getAudioContextConstructor();
-        if (Ctor) {
-          if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
-            sharedAudioContext = new Ctor();
-          }
-          if (sharedAudioContext.state === 'running') {
-            filterSource = sharedAudioContext.createMediaElementSource(audio);
-            highpass = sharedAudioContext.createBiquadFilter();
-            highpass.type = 'highpass';
-            highpass.frequency.value = 280;
-            highpass.Q.value = 0.7;
-
-            lowpass = sharedAudioContext.createBiquadFilter();
-            lowpass.type = 'lowpass';
-            lowpass.frequency.value = 3800;
-            lowpass.Q.value = 0.7;
-
-            gain = sharedAudioContext.createGain();
-            gain.gain.value = 1.08;
-
-            filterSource.connect(highpass);
-            highpass.connect(lowpass);
-            lowpass.connect(gain);
-            gain.connect(sharedAudioContext.destination);
-          }
-        }
-      } catch {
-        // Fallback silently to unfiltered HTMLAudioElement playback
-        filterSource = null;
-      }
-
       let settled = false;
       const cleanup = (): void => {
         if (this.activeAudio === audio) {
           this.activeAudio = null;
-        }
-        try {
-          filterSource?.disconnect();
-          highpass?.disconnect();
-          lowpass?.disconnect();
-          gain?.disconnect();
-        } catch {
-          // ignore disconnect errors
         }
       };
 
@@ -920,6 +1159,21 @@ export class EmbassyAudioPlayer {
     if (this.blobCutTimer !== null) {
       clearTimeout(this.blobCutTimer);
       this.blobCutTimer = null;
+    }
+    if (this.activeBufferSource) {
+      const src = this.activeBufferSource;
+      this.activeBufferSource = null;
+      try {
+        src.onended = null;
+        src.stop();
+      } catch {
+        // ignore if already stopped
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // ignore
+      }
     }
     if (this.activeAudio) {
       try {

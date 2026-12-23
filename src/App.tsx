@@ -16,7 +16,13 @@ import {
   verifyMagicLink,
   verifyPayment,
 } from './lib/api';
-import { EmbassyAudioPlayer, unlockAudioContext } from './lib/audioRecorder';
+import {
+  EmbassyAudioPlayer,
+  preloadAllEmbassyAudio,
+  prioritizeAudioUrls,
+  unlockAudioContext,
+} from './lib/audioRecorder';
+import { selectQ1Clip, selectQ2Clip, selectQ3Clip } from './lib/routing';
 import {
   getPathForScreen,
   parseAppRoute,
@@ -290,8 +296,9 @@ export function App() {
     [intakeStep],
   );
 
-  // Keep URL aligned on initial boot (without adding junk history entries)
+  // Keep URL aligned on initial boot & kick off non-blocking background audio preload
   useEffect(() => {
+    preloadAllEmbassyAudio();
     const cleanUrl = new URL(window.location.href);
     const { capturedNew } = captureRefCodeFromUrl();
     if (capturedNew) {
@@ -666,6 +673,11 @@ export function App() {
       setIntake(enriched);
       setIntakePartial(enriched);
       saveIntake(enriched);
+      prioritizeAudioUrls([
+        selectQ1Clip(enriched).src,
+        selectQ2Clip(enriched).src,
+        selectQ3Clip(enriched).src,
+      ]);
       setCutOff(null);
       setVerdictReached(false);
       setFreeTurn(1);

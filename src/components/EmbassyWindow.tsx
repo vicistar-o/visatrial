@@ -5,6 +5,7 @@ import {
   Loader2,
   Mic,
   RefreshCw,
+  RotateCcw,
   Square,
   Volume2,
   VolumeX,
@@ -26,7 +27,11 @@ import {
   selectQ2Clip,
   selectQ3Clip,
 } from '../lib/routing';
-import { InterviewRecorder, type EmbassyAudioPlayer } from '../lib/audioRecorder';
+import {
+  InterviewRecorder,
+  unlockAudioContext,
+  type EmbassyAudioPlayer,
+} from '../lib/audioRecorder';
 import { ramAudioStore } from '../lib/storage';
 import { submitInterviewTurn } from '../lib/api';
 
@@ -113,6 +118,7 @@ export function EmbassyWindow({
   const voiceTimerRef = useRef<number | null>(null);
   const silentTimerRef = useRef<number | null>(null);
   const lastPlayedKeyRef = useRef<string>('');
+  const latestPaidAudioRef = useRef<string | null>(paidState?.officerAudioBase64 ?? null);
   const mountedRef = useRef(true);
 
   const activeTurnNumber = mode === 'free' ? freeTurn : paidTurn;
@@ -153,6 +159,46 @@ export function EmbassyWindow({
     setSilentRemaining(SILENT_LIMIT_SECONDS);
     setSilentHesitationFlash(false);
   }, []);
+
+  const handleRepeatQuestion = useCallback(async () => {
+    if (frozen || reviewing || recording || officerSpeaking || inputMode !== 'voice') {
+      return;
+    }
+    if (muted) {
+      setMuted(false);
+      audioPlayer.setMuted?.(false);
+    }
+    await unlockAudioContext();
+    setOfficerSpeaking(true);
+    try {
+      if (mode === 'free') {
+        await audioPlayer.playClip(activeFreeClip.src);
+      } else if (latestPaidAudioRef.current) {
+        await audioPlayer.playBase64Mp3(latestPaidAudioRef.current, paidOfficerText);
+      } else if (paidOfficerText) {
+        await audioPlayer.speakFallback?.(paidOfficerText);
+      }
+    } catch {
+      // Keep caption visible if replay fails.
+    } finally {
+      if (mountedRef.current) {
+        setOfficerSpeaking(false);
+        resetSilentClock();
+      }
+    }
+  }, [
+    frozen,
+    reviewing,
+    recording,
+    officerSpeaking,
+    inputMode,
+    muted,
+    audioPlayer,
+    mode,
+    activeFreeClip.src,
+    paidOfficerText,
+    resetSilentClock,
+  ]);
 
   // Auto-play officer audio whenever question changes (and not frozen)
   useEffect(() => {
@@ -261,6 +307,7 @@ export function EmbassyWindow({
 
         setPaidTurn(res.turn);
         setPaidOfficerText(res.officerText);
+        latestPaidAudioRef.current = res.officerAudioBase64;
         setTypedText('');
         firstKeyAtRef.current = null;
         setSilentRemaining(SILENT_LIMIT_SECONDS);
@@ -820,9 +867,23 @@ export function EmbassyWindow({
                 </div>
               )
             ) : (
-              <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7]">
-                {activeQuestionText || 'Preparing your interview...'}
-              </p>
+              <div>
+                <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7]">
+                  {activeQuestionText || 'Preparing your interview...'}
+                </p>
+                {inputMode === 'voice' && activeQuestionText && !recording && !officerSpeaking && (
+                  <div className="mt-2.5 flex justify-end border-t border-white/[0.06] pt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleRepeatQuestion()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11.5px] font-medium text-[#A1A1AA] transition-colors hover:border-white/20 hover:text-white active:scale-[0.98]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Repeat question</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </section>
