@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <meta name="theme-color" content="#050507" />
     <meta name="color-scheme" content="dark" />
     <meta name="description" content="Practice US F-1, B1/B2, and J-1 visa interviews under realistic embassy officer pressure." />
@@ -20,6 +23,75 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
     <title>VisaTrial — US Embassy Interview Simulator</title>
+    <script>
+      (function () {
+        try {
+          // Clean temporary _v cache-bust query parameter on arrival without dropping app params
+          var url = new URL(window.location.href);
+          if (url.searchParams.has('_v')) {
+            url.searchParams.delete('_v');
+            var cleanUrl =
+              url.pathname +
+              (url.searchParams.toString() ? '?' + url.searchParams.toString() : '') +
+              url.hash;
+            window.history.replaceState(null, '', cleanUrl);
+          }
+
+          var GUARD_KEY = 'vt_asset_recover_at';
+          function recoverStaleAssets() {
+            var now = Date.now();
+            var last = Number(sessionStorage.getItem(GUARD_KEY) || '0');
+            if (now - last < 30000) return;
+            sessionStorage.setItem(GUARD_KEY, String(now));
+
+            var nextUrl = new URL(window.location.href);
+            nextUrl.searchParams.set('_v', now.toString(36));
+
+            if ('caches' in window) {
+              window.caches
+                .keys()
+                .then(function (names) {
+                  return Promise.all(
+                    names.map(function (n) {
+                      return window.caches.delete(n);
+                    }),
+                  );
+                })
+                .catch(function () {})
+                .finally(function () {
+                  window.location.replace(nextUrl.toString());
+                });
+            } else {
+              window.location.replace(nextUrl.toString());
+            }
+          }
+
+          // Catch failed /assets/* script or stylesheet loads before React boots
+          window.addEventListener(
+            'error',
+            function (event) {
+              var target = event && event.target;
+              if (!target) return;
+              var tag = target.tagName;
+              var src = tag === 'SCRIPT' ? target.src : tag === 'LINK' ? target.href : '';
+              if (src && src.indexOf('/assets/') !== -1) {
+                recoverStaleAssets();
+              }
+            },
+            true,
+          );
+
+          window.addEventListener('vite:preloadError', function (event) {
+            if (event && typeof event.preventDefault === 'function') {
+              event.preventDefault();
+            }
+            recoverStaleAssets();
+          });
+        } catch (e) {
+          // Ignore storage or URL errors in restricted browsing contexts
+        }
+      })();
+    </script>
     <script src="https://js.paystack.co/v1/inline.js" async></script>
   </head>
   <body class="bg-[#050507] text-[#F5F5F7] antialiased selection:bg-amber-500/30 selection:text-amber-100">

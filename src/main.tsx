@@ -3,14 +3,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { AppUpdateWatcher } from './components/AppUpdateWatcher';
+import { initAppUpdater } from './lib/appUpdater';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Service worker registration is optional; fail silently.
-    });
-  });
-}
+initAppUpdater();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
@@ -20,5 +16,6 @@ if (!rootEl) {
 createRoot(rootEl).render(
   <StrictMode>
     <App />
+    <AppUpdateWatcher />
   </StrictMode>,
 );

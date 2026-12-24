@@ -103,6 +103,7 @@ export function pushAppRoute(path: string): void {
     return;
   }
   window.history.pushState({ vtPath: path }, '', path);
+  window.dispatchEvent(new Event('vt:route'));
 }
 
 export function replaceAppRoute(path: string): void {
@@ -111,4 +112,5 @@ export function replaceAppRoute(path: string): void {
     return;
   }
   window.history.replaceState({ vtPath: path }, '', path);
+  window.dispatchEvent(new Event('vt:route'));
 }

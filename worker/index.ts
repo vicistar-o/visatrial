@@ -77,11 +77,71 @@ app.route('/api/interview', interviewRoutes);
 app.route('/api/dashboard', dashboardRoutes);
 app.route('/api/auth', dashboardRoutes);
 
-app.notFound((c) => {
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
+  'CDN-Cache-Control': 'no-store',
+  Pragma: 'no-cache',
+  Expires: '0',
+} as const;
+
+function withHeaders(response: Response, headers: Record<string, string>): Response {
+  const next = new Response(response.body, response);
+  for (const [key, value] of Object.entries(headers)) {
+    next.headers.set(key, value);
+  }
+  return next;
+}
+
+// Guard /version.json, /sw.js, and /assets/* directly at the Worker layer so
+// Cloudflare SPA fallback never masks deleted chunks with index.html (MIME trap).
+app.get('/version.json', async (c) => {
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  const ct = assetRes.headers.get('content-type') || '';
+  if (!assetRes.ok || !ct.includes('application/json')) {
+    return c.json({ error: 'version.json not found' }, 404, NO_STORE_HEADERS);
+  }
+  return withHeaders(assetRes, NO_STORE_HEADERS);
+});
+
+app.get('/sw.js', async (c) => {
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  if (!assetRes.ok) {
+    return new Response('Not found', { status: 404, headers: NO_STORE_HEADERS });
+  }
+  return withHeaders(assetRes, NO_STORE_HEADERS);
+});
+
+app.get('/assets/*', async (c) => {
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  const ct = assetRes.headers.get('content-type') || '';
+  if (!assetRes.ok || ct.includes('text/html')) {
+    return new Response('Asset not found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...NO_STORE_HEADERS,
+      },
+    });
+  }
+  const clean = withHeaders(assetRes, {
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  });
+  clean.headers.delete('CDN-Cache-Control');
+  clean.headers.delete('Pragma');
+  clean.headers.delete('Expires');
+  return clean;
+});
+
+app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) {
     return c.json({ error: 'API route not found.' }, 404);
   }
-  return c.env.ASSETS.fetch(c.req.raw);
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  const ct = assetRes.headers.get('content-type') || '';
+  if (ct.includes('text/html')) {
+    return withHeaders(assetRes, NO_STORE_HEADERS);
+  }
+  return assetRes;
 });
 
 export default app satisfies ExportedHandler<Env>;
