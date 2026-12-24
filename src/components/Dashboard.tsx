@@ -43,6 +43,7 @@ import {
 } from '../lib/storage';
 import { LegalFooter } from './LegalFooter';
 import { SlipCardModal } from './SlipCardModal';
+import { VisaTrialLogo } from './VisaTrialLogo';
 
 interface DashboardProps {
   email: string;
@@ -401,7 +402,7 @@ export function Dashboard({
             onClick={onBackHome}
             className="flex items-center gap-2 text-left"
           >
-            <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
+            <VisaTrialLogo size={22} />
             <span className="text-[13px] font-bold tracking-[-0.02em] text-white">
               VISATRIAL
             </span>

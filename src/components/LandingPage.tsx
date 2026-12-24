@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { LegalFooter } from './LegalFooter';
+import { VisaTrialLogo } from './VisaTrialLogo';
 
 interface LandingPageProps {
   onStart: () => void;
@@ -40,7 +41,7 @@ export function LandingPage({
       <header className="relative z-10 border-b border-white/[0.06] bg-[#050507]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
+            <VisaTrialLogo size={22} />
             <span className="text-[13px] font-bold tracking-[-0.02em] text-white">
               VISATRIAL
             </span>

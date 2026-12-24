@@ -1,54 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="VisaTrial">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#11161E" />
-      <stop offset="100%" stop-color="#090B0E" />
-    </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F5C451" />
-      <stop offset="100%" stop-color="#B9831E" />
-    </linearGradient>
-    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#334155" />
-      <stop offset="100%" stop-color="#1E293B" />
-    </linearGradient>
-  </defs>
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VisaTrial">
+  <!-- Deep OLED squircle matching VisaTrial (#0C0C0F) with subtle glass rim -->
+  <rect width="512" height="512" rx="116" fill="#0C0C0F" />
+  <rect x="2" y="2" width="508" height="508" rx="114" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="4" />
 
-  <!-- Outer dark badge -->
-  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)" />
-  <rect x="18" y="18" width="476" height="476" rx="96" fill="none" stroke="url(#steel)" stroke-width="4" />
+  <!-- Muted zinc T stem (embassy glass divider) -->
+  <path d="M322 158V358" stroke="#52525B" stroke-width="44" stroke-linecap="round" />
 
-  <!-- Subtle consular shield -->
-  <path
-    d="M256 72 L404 126 V260 C404 348 340 414 256 444 C172 414 108 348 108 260 V126 Z"
-    fill="#0E1218"
-    stroke="url(#gold)"
-    stroke-width="10"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M256 98 L378 142 V256 C378 329 325 384 256 411 C187 384 134 329 134 256 V142 Z"
-    fill="none"
-    stroke="#F5C451"
-    stroke-opacity="0.22"
-    stroke-width="3"
-    stroke-linejoin="round"
-  />
+  <!-- Crisp white continuous VT ribbon -->
+  <path d="M122 158L204 358L278 190Q292 158 326 158H390" stroke="#F5F5F7" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" />
 
-  <!-- Embassy Window #4 frame -->
-  <rect x="176" y="164" width="160" height="128" rx="12" fill="#0A0E14" stroke="#64748B" stroke-width="5" />
-  <line x1="176" y1="204" x2="336" y2="204" stroke="#334155" stroke-width="3" />
-  <text x="256" y="191" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" letter-spacing="3">WINDOW 4</text>
-
-  <!-- Stylized microphone / speaker grille -->
-  <circle cx="256" cy="248" r="28" fill="#131922" stroke="url(#gold)" stroke-width="4" />
-  <circle cx="256" cy="248" r="5" fill="#F5C451" />
-  <circle cx="242" cy="248" r="3" fill="#F5C451" opacity="0.7" />
-  <circle cx="270" cy="248" r="3" fill="#F5C451" opacity="0.7" />
-  <circle cx="256" cy="234" r="3" fill="#F5C451" opacity="0.7" />
-  <circle cx="256" cy="262" r="3" fill="#F5C451" opacity="0.7" />
-
-  <!-- V monogram / seal bar -->
-  <path d="M214 326 L256 376 L298 326" fill="none" stroke="url(#gold)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
-  <rect x="200" y="302" width="112" height="5" rx="2.5" fill="#334155" />
+  <!-- Signature crimson live/scrutiny dot -->
+  <circle cx="390" cy="342" r="22" fill="#EF4444" />
 </svg>

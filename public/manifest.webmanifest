@@ -1,13 +1,13 @@
 {
-  "name": "VisaTrial — Embassy Window #4 Simulator",
+  "name": "VisaTrial — US Embassy Interview Simulator",
   "short_name": "VisaTrial",
-  "description": "Practice US F-1, B1/B2, and J-1 visa interviews under realistic consular pressure at Embassy Window #4.",
+  "description": "Practice US F-1, B1/B2, and J-1 visa interviews under realistic consular officer pressure.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#090B0E",
-  "theme_color": "#090B0E",
+  "background_color": "#050507",
+  "theme_color": "#050507",
   "categories": ["education", "productivity"],
   "icons": [
     {
