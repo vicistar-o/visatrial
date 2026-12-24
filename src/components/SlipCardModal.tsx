@@ -179,7 +179,7 @@ export function SlipCardModal({
                   window.location.hostname !== 'localhost' &&
                   window.location.hostname !== '127.0.0.1'
                     ? window.location.origin
-                    : 'https://visatrial.aliax.xyz'
+                    : 'https://visatrial.com'
                 }/?ref=${referralCode}`,
               )}`}
               target="_blank"

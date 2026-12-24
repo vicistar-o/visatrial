@@ -1,3 +1,10 @@
+import {
+  isGeoInfoPath,
+  isGeoToolPath,
+  type GeoInfoPath,
+  type GeoToolPath,
+} from '../content/geoPages';
+
 export type AppScreen =
   | 'landing'
   | 'intake'
@@ -10,11 +17,14 @@ export type AppScreen =
   | 'corrections'
   | 'reality_check'
   | 'signin'
-  | 'dashboard';
+  | 'dashboard'
+  | 'geo_info'
+  | 'geo_tool';
 
 export interface ParsedRoute {
   screen: AppScreen;
   intakeStep?: number;
+  geoPath?: GeoInfoPath | GeoToolPath;
 }
 
 export const TOTAL_INTAKE_STEPS = 6;
@@ -24,6 +34,14 @@ export function parseAppRoute(pathname: string): ParsedRoute {
 
   if (clean === '/') {
     return { screen: 'landing' };
+  }
+
+  if (isGeoInfoPath(clean)) {
+    return { screen: 'geo_info', geoPath: clean };
+  }
+
+  if (isGeoToolPath(clean)) {
+    return { screen: 'geo_tool', geoPath: clean };
   }
 
   const intakeMatch = clean.match(/^\/intake\/([1-6])$/);
@@ -61,11 +79,15 @@ export function parseAppRoute(pathname: string): ParsedRoute {
 
 export function getPathForScreen(
   screen: AppScreen,
-  options?: { intakeStep?: number; hasEmail?: boolean },
+  options?: { intakeStep?: number; hasEmail?: boolean; geoPath?: GeoInfoPath | GeoToolPath },
 ): string {
   switch (screen) {
     case 'landing':
       return '/';
+    case 'geo_info':
+      return options?.geoPath ?? '/about';
+    case 'geo_tool':
+      return options?.geoPath ?? '/tools/214b-risk-check';
     case 'intake': {
       const clamped = Math.min(TOTAL_INTAKE_STEPS, Math.max(1, options?.intakeStep ?? 1));
       return `/intake/${clamped}`;

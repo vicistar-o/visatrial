@@ -76,6 +76,36 @@ describe('history route mapping', () => {
     expect(parseAppRoute('/signin')).toEqual({ screen: 'signin' });
     expect(parseAppRoute('/dashboard')).toEqual({ screen: 'dashboard' });
     expect(parseAppRoute('/intake/4/')).toEqual({ screen: 'intake', intakeStep: 4 });
+    expect(parseAppRoute('/about')).toEqual({ screen: 'geo_info', geoPath: '/about' });
+    expect(parseAppRoute('/pricing')).toEqual({ screen: 'geo_info', geoPath: '/pricing' });
+    expect(parseAppRoute('/faq')).toEqual({ screen: 'geo_info', geoPath: '/faq' });
+    expect(parseAppRoute('/best-us-visa-mock-interview-tools')).toEqual({
+      screen: 'geo_info',
+      geoPath: '/best-us-visa-mock-interview-tools',
+    });
+    expect(parseAppRoute('/vs/permito')).toEqual({ screen: 'geo_info', geoPath: '/vs/permito' });
+    expect(parseAppRoute('/vs/mockvisa')).toEqual({ screen: 'geo_info', geoPath: '/vs/mockvisa' });
+    expect(parseAppRoute('/vs/atlys')).toEqual({ screen: 'geo_info', geoPath: '/vs/atlys' });
+    expect(parseAppRoute('/guides/us-b1-b2-interview-lagos-after-214b')).toEqual({
+      screen: 'geo_info',
+      geoPath: '/guides/us-b1-b2-interview-lagos-after-214b',
+    });
+    expect(parseAppRoute('/guides/f1-visa-interview-questions-214b')).toEqual({
+      screen: 'geo_info',
+      geoPath: '/guides/f1-visa-interview-questions-214b',
+    });
+    expect(parseAppRoute('/guides/j1-visa-interview-prep')).toEqual({
+      screen: 'geo_info',
+      geoPath: '/guides/j1-visa-interview-prep',
+    });
+    expect(parseAppRoute('/tools/214b-risk-check')).toEqual({
+      screen: 'geo_tool',
+      geoPath: '/tools/214b-risk-check',
+    });
+    expect(parseAppRoute('/tools/sponsor-answer-builder')).toEqual({
+      screen: 'geo_tool',
+      geoPath: '/tools/sponsor-answer-builder',
+    });
   });
 
   it('falls back to landing for invalid or unknown routes', () => {
@@ -95,6 +125,10 @@ describe('history route mapping', () => {
     expect(getPathForScreen('reality_check')).toBe('/reality-check');
     expect(getPathForScreen('dashboard', { hasEmail: false })).toBe('/signin');
     expect(getPathForScreen('dashboard', { hasEmail: true })).toBe('/dashboard');
+    expect(getPathForScreen('geo_info', { geoPath: '/pricing' })).toBe('/pricing');
+    expect(getPathForScreen('geo_tool', { geoPath: '/tools/214b-risk-check' })).toBe(
+      '/tools/214b-risk-check',
+    );
   });
 });
 

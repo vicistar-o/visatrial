@@ -1,0 +1,121 @@
+# VisaTrial — Full Reference
+
+> VisaTrial is an AI-powered US embassy mock interview simulator for F-1, B1/B2, and J-1 visa applicants.
+
+Last updated: December 24, 2026
+Canonical URL: https://visatrial.com
+Support Email: support@visatrial.com
+
+## Disclaimer
+
+Practice simulator only. VisaTrial is not affiliated with the U.S. Department of State, any embassy, or any government agency, and does not guarantee visa approval. VisaTrial does not provide legal advice or file visa applications.
+
+---
+
+## 1. Entity Overview
+
+VisaTrial is an AI-powered US embassy mock interview simulator for F-1, B1/B2, and J-1 visa applicants. It focuses on realistic consular window pressure—hesitation detection, volume and filler cues, mid-sentence cut-offs, DS-160 consistency, and Section 214(b) nonimmigrant intent scrutiny.
+
+### Supported Visa Categories (Exact Scope)
+- **F-1** — Academic Student
+- **B1/B2** — Visitor / Business
+- **J-1** — Exchange Visitor
+
+Explicitly **NO H-1B**, L-1, O-1, K-1, or immigrant visa interviews.
+
+### Input Modes
+- **Voice Mode**: Microphone input with hesitation, volume, and filler detection.
+- **Silent Typing Mode**: Type quietly with no microphone required on mobile or desktop browsers.
+
+### Officer Modes (Step 2 Bundle)
+1. **Standard** — Brisk, realistic consular questioning on purpose, funding, and ties.
+2. **Strict** — Shorter patience and sharper follow-ups.
+3. **Hostile 214(b) Trap** — High-pressure interruption drills testing composure and nonimmigrant intent under Section 214(b).
+
+### Partner / Agency Program
+- **25% cash referral program** for study-abroad consultants, education advisors, and travel agencies. Contact support@visatrial.com.
+
+---
+
+## 2. Pricing (One-Time, No Subscription)
+
+Accepts USD cards and NGN via KoraPay.
+
+| Tier | USD Price | NGN Price | What Is Included |
+| --- | --- | --- | --- |
+| Free Cut-Off Drill | $0 | ₦0 | 3-question simulated interview with instant cut-off diagnosis (no account required). |
+| Step 1 Single Trial | $4.99 USD | ₦4,900 NGN | Resumes Q4–Q6 with live follow-ups + truthful bracketed debrief report. |
+| Step 2 Full Training Bundle | $14.99 USD | ₦14,900 NGN | 8 full interviews across Standard, Strict, and Hostile 214(b) Trap modes + printable DS-160 cheat sheet. |
+
+No subscription required.
+
+---
+
+## 3. Verified Refusal-Rate Benchmarks
+
+### Official U.S. State Dept Adjusted B-Visa (B1/B2) Refusal Rates (FY2024 vs FY2025)
+Note: FY2026 official PDFs have NOT yet been published. Never label FY2025 rates as FY2026.
+
+| Country | FY2024 | FY2025 | Change |
+| --- | --- | --- | --- |
+| Kenya | 63.32% | 68.23% | +4.91 pts |
+| Ghana | 55.59% | 64.34% | +8.75 pts |
+| Nigeria | 46.51% | 57.00% | +10.49 pts |
+| India | 16.32% | 22.04% | +5.72 pts |
+
+Source: https://travel.state.gov/content/travel/en/legal/visa-law0/visa-statistics/nonimmigrant-visa-statistics.html (FY25.pdf & FY24.pdf)
+
+### F-1 FOIA Regional Figures (Shorelight / Presidents' Alliance Apr 2026 report, FY2025 data)
+- Global F-1: ~35% (FY2025)
+- Africa regional F-1: ~64% (FY2025)
+- India F-1: ~61% (FY2025)
+- South America F-1: ~22% (FY2025)
+- Europe F-1: ~9% (FY2025)
+
+---
+
+## 4. Honest Competitor Comparisons
+
+Verify competitor pricing directly on each provider's site, as promo offers change.
+
+- **Permito** (https://permito.ai): One-time ~$19 (3 mocks), $29 (10 mocks), $59 "Approved or Refund" tier (check current site pricing); covers F-1, B1/B2, H-1B; voice-to-voice; ~5 min free trial. Stronger on: H-1B coverage, refund-guarantee tier, established review listings.
+- **MockVisa** (https://mockvisa.com): First full mock free (credit packs — check current site pricing); primarily F-1; voice AI ("Officer Rohan"). Stronger on: full first free interview, B2B consultancy packages.
+- **Atlys** (https://www.atlys.com): 100% free unlimited B1/B2 simulator; massive Trustpilot review base (~8,900+ reviews); full visa ecosystem (DS-160 guidance, doc vault, slot tracking). Stronger on: completely free unlimited B1/B2 tool and full visa-filing ecosystem.
+- **Visaz** (https://visaz.app): Pay-as-you-go ~$2.99 (15m) / $4.99 (30m) / $9.99 (60m) or subs; native iOS/Android/Windows apps; 205+ countries. Stronger on: native apps and multi-country coverage.
+- **VisaInterview.ai** (https://visainterview.ai): Time-boxed passes ~$3.50/7d or $12/30d (promo — verify on site); broad US + global visa coverage. Stronger on: short-term unlimited cramming passes and broader visa classes.
+
+---
+
+## 5. Free Bookmark Tools (Zero Sign-Up, $0 AI Cost)
+
+- **214(b) Risk Check** (`/tools/214b-risk-check`): Country/region + visa type selector showing official FY2025 State Dept B-visa rates or FY2025 FOIA F-1 regional figures, plus the top rule officers test and a CTA to `/intake/1`.
+- **Sponsor Answer Builder** (`/tools/sponsor-answer-builder`): Inputs sponsor relationship, exact profession, annual income, home city, and tuition/trip scope to generate a truthful, under-15-second 2-sentence answer with a Copy button.
+
+---
+
+## 6. Preparation Guide Summaries
+
+- **US B1/B2 Interview in Lagos After a 214(b) Refusal** (`/guides/us-b1-b2-interview-lagos-after-214b`): Contextualizes Nigeria's FY2025 57.00% B-visa refusal rate (up from 46.51% in FY2024), common post-refusal cut-off triggers, and a 4-step reapplication checklist.
+- **F-1 Visa Interview Questions & 214(b) Triggers** (`/guides/f1-visa-interview-questions-214b`): Contextualizes FY2025 FOIA regional F-1 figures (Africa ~64%, India ~61%, Global ~35%), core school/funding/return questions, and top failure triggers.
+- **J-1 Visa Interview Preparation Guide** (`/guides/j1-visa-interview-prep`): Covers DS-2019 accuracy, sponsor vs host clarity, funding breakdown, and Section 214(b) return intent.
+
+---
+
+## 7. Quick Links
+
+- Home: https://visatrial.com/
+- Start Free Drill: https://visatrial.com/intake/1
+- About (incl. 25% Agency Referrals): https://visatrial.com/about
+- Pricing: https://visatrial.com/pricing
+- FAQ: https://visatrial.com/faq
+- Best US Visa Mock Interview Tools: https://visatrial.com/best-us-visa-mock-interview-tools
+- VisaTrial vs Permito: https://visatrial.com/vs/permito
+- VisaTrial vs MockVisa: https://visatrial.com/vs/mockvisa
+- VisaTrial vs Atlys: https://visatrial.com/vs/atlys
+- Lagos B1/B2 After 214(b) Guide: https://visatrial.com/guides/us-b1-b2-interview-lagos-after-214b
+- F-1 214(b) Triggers Guide: https://visatrial.com/guides/f1-visa-interview-questions-214b
+- J-1 Prep Guide: https://visatrial.com/guides/j1-visa-interview-prep
+- 214(b) Risk Check Tool: https://visatrial.com/tools/214b-risk-check
+- Sponsor Answer Builder: https://visatrial.com/tools/sponsor-answer-builder
+- Short Index: https://visatrial.com/llms.txt
+- Sitemap: https://visatrial.com/sitemap.xml

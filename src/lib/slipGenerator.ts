@@ -344,7 +344,7 @@ export async function generateVerdictSlipPng(opts: VerdictSlipOptions): Promise<
     window.location.hostname !== '127.0.0.1' &&
     !window.location.hostname.endsWith('.workers.dev')
       ? window.location.hostname
-      : 'visatrial.aliax.xyz';
+      : 'visatrial.com';
   ctx.fillText(brandDomain, width / 2, 1712);
 
   ctx.fillStyle = '#8E8E93';

@@ -67,10 +67,14 @@ import { FreezePaywallModal } from './components/FreezePaywallModal';
 import { CorrectionsReport } from './components/CorrectionsReport';
 import { RealityCheckScreen } from './components/RealityCheckScreen';
 import { Dashboard } from './components/Dashboard';
+import { GeoInfoPage } from './components/GeoInfoPage';
+import { GeoMicroTools } from './components/GeoMicroTools';
+import type { GeoInfoPath, GeoToolPath } from './content/geoPages';
 
 interface BootState {
   screen: AppScreen;
   intakeStep: number;
+  geoPath: GeoInfoPath | GeoToolPath | null;
   intake: IntakeProfile | null;
   intakePartial: Partial<IntakeProfile>;
   freeTurn: 1 | 2 | 3;
@@ -108,6 +112,7 @@ function computeInitialBoot(): BootState {
   const base: BootState = {
     screen: 'landing',
     intakeStep: intakeDraft?.step ?? 1,
+    geoPath: null,
     intake: savedIntake,
     intakePartial: savedIntake ?? intakeDraft?.partial ?? {},
     freeTurn: freeProgress?.nextTurn ?? 1,
@@ -149,6 +154,13 @@ function computeInitialBoot(): BootState {
 
   // 4. Honor explicit SPA deep links only when required saved data exists
   const parsed = parseAppRoute(pathname);
+  if (parsed.screen === 'geo_info' || parsed.screen === 'geo_tool') {
+    return {
+      ...base,
+      screen: parsed.screen,
+      geoPath: parsed.geoPath ?? null,
+    };
+  }
   if (parsed.screen !== 'landing') {
     switch (parsed.screen) {
       case 'intake': {
@@ -210,6 +222,7 @@ export function App() {
 
   const [screen, setScreen] = useState<AppScreen>(boot.screen);
   const [intakeStep, setIntakeStep] = useState<number>(boot.intakeStep);
+  const [geoPath, setGeoPath] = useState<GeoInfoPath | GeoToolPath | null>(boot.geoPath);
   const [intake, setIntake] = useState<IntakeProfile | null>(boot.intake);
   const [intakePartial, setIntakePartial] = useState<Partial<IntakeProfile>>(boot.intakePartial);
   const [geo, setGeo] = useState<GeoPricing | null>(null);
@@ -276,12 +289,19 @@ export function App() {
   const navigate = useCallback(
     (
       nextScreen: AppScreen,
-      options?: { intakeStep?: number; replace?: boolean; hasEmail?: boolean },
+      options?: {
+        intakeStep?: number;
+        replace?: boolean;
+        hasEmail?: boolean;
+        geoPath?: GeoInfoPath | GeoToolPath;
+      },
     ) => {
       const targetStep = options?.intakeStep ?? intakeStep;
+      const targetGeoPath = options?.geoPath ?? geoPath ?? undefined;
       const targetPath = getPathForScreen(nextScreen, {
         intakeStep: targetStep,
         hasEmail: options?.hasEmail ?? Boolean(emailRef.current),
+        geoPath: targetGeoPath,
       });
       if (options?.replace) {
         replaceAppRoute(targetPath);
@@ -291,10 +311,33 @@ export function App() {
       if (nextScreen === 'intake' && options?.intakeStep) {
         setIntakeStep(options.intakeStep);
       }
+      if ((nextScreen === 'geo_info' || nextScreen === 'geo_tool') && options?.geoPath) {
+        setGeoPath(options.geoPath);
+      }
       setScreen(nextScreen);
     },
-    [intakeStep],
+    [intakeStep, geoPath],
   );
+
+  const navigateGeoPath = useCallback((path: string) => {
+    const parsed = parseAppRoute(path);
+    if (parsed.screen === 'geo_info' || parsed.screen === 'geo_tool') {
+      if (parsed.geoPath) {
+        setGeoPath(parsed.geoPath);
+        pushAppRoute(parsed.geoPath);
+        setScreen(parsed.screen);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      return;
+    }
+    if (parsed.screen === 'intake') {
+      navigate('intake', { intakeStep: parsed.intakeStep ?? 1 });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    navigate('landing');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [navigate]);
 
   // Keep URL aligned on initial boot & kick off non-blocking background audio preload
   useEffect(() => {
@@ -326,6 +369,7 @@ export function App() {
       const canonicalPath = getPathForScreen(boot.screen, {
         intakeStep: boot.intakeStep,
         hasEmail: Boolean(boot.email),
+        geoPath: boot.geoPath ?? undefined,
       });
       if (window.location.pathname !== canonicalPath || capturedNew) {
         cleanUrl.pathname = canonicalPath;
@@ -371,6 +415,17 @@ export function App() {
         case 'landing':
           setLeaveInterviewConfirm(false);
           setScreen('landing');
+          break;
+        case 'geo_info':
+        case 'geo_tool':
+          setLeaveInterviewConfirm(false);
+          if (parsed.geoPath) {
+            setGeoPath(parsed.geoPath);
+            setScreen(parsed.screen);
+          } else {
+            replaceAppRoute('/');
+            setScreen('landing');
+          }
           break;
         case 'intake': {
           const targetStep = parsed.intakeStep ?? 1;
@@ -866,6 +921,28 @@ export function App() {
           </button>
         </div>
       </div>
+    );
+  }
+
+  if (screen === 'geo_info' && geoPath) {
+    return (
+      <GeoInfoPage
+        path={geoPath as GeoInfoPath}
+        onNavigatePath={navigateGeoPath}
+        onStartTrial={() => navigate('intake', { intakeStep: 1 })}
+        onHome={() => navigate('landing')}
+      />
+    );
+  }
+
+  if (screen === 'geo_tool' && geoPath) {
+    return (
+      <GeoMicroTools
+        path={geoPath as GeoToolPath}
+        onNavigatePath={navigateGeoPath}
+        onStartTrial={() => navigate('intake', { intakeStep: 1 })}
+        onHome={() => navigate('landing')}
+      />
     );
   }
 

@@ -1,6 +1,14 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { getAiModelTier } from './lib/ai';
+import {
+  DEFAULT_APP_URL,
+  GEO_SSR_PATHS,
+  isBotOrSsrRequest,
+  normalizeAppUrl,
+  normalizeGeoPath,
+  renderGeoSsrPage,
+} from './lib/geoSsr';
 import type { RuntimeEnv } from './lib/prompts';
 import { dashboardRoutes } from './routes/dashboard';
 import { geoRoutes } from './routes/geo';
@@ -92,6 +100,81 @@ function withHeaders(response: Response, headers: Record<string, string>): Respo
   return next;
 }
 
+const CRAWLER_PUBLIC_CACHE = 'public, max-age=3600, must-revalidate';
+
+function resolveRequestOrigin(c: Context<{ Bindings: RuntimeEnv }>): string {
+  const configured = c.env.APP_URL?.trim();
+  if (configured) {
+    return normalizeAppUrl(configured);
+  }
+  try {
+    return normalizeAppUrl(new URL(c.req.url).origin);
+  } catch {
+    return DEFAULT_APP_URL;
+  }
+}
+
+function rewriteBrandOrigin(body: string, origin: string): string {
+  if (origin === 'https://visatrial.com') {
+    return body.replaceAll('https://visatrial.aliax.xyz', origin);
+  }
+  return body
+    .replaceAll('https://visatrial.com', origin)
+    .replaceAll('https://visatrial.aliax.xyz', origin);
+}
+
+async function serveCrawlerAsset(
+  c: Context<{ Bindings: RuntimeEnv }>,
+  contentType: string,
+): Promise<Response> {
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  const ct = assetRes.headers.get('content-type') || '';
+  if (!assetRes.ok || ct.includes('text/html')) {
+    return new Response('Not found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...NO_STORE_HEADERS,
+      },
+    });
+  }
+
+  const origin = resolveRequestOrigin(c);
+  const body = rewriteBrandOrigin(await assetRes.text(), origin);
+
+  const headers = new Headers(assetRes.headers);
+  headers.set('Content-Type', contentType);
+  headers.set('Cache-Control', CRAWLER_PUBLIC_CACHE);
+  headers.delete('CDN-Cache-Control');
+  headers.delete('Pragma');
+  headers.delete('Expires');
+  return new Response(body, { status: assetRes.status, headers });
+}
+
+async function serveGeoOrSpa(c: Context<{ Bindings: RuntimeEnv }>): Promise<Response> {
+  const normalizedPath = normalizeGeoPath(c.req.path);
+  const origin = resolveRequestOrigin(c);
+  if (isBotOrSsrRequest(c.req.raw)) {
+    const ssrRes = renderGeoSsrPage(normalizedPath, origin);
+    if (ssrRes) {
+      return ssrRes;
+    }
+  }
+  const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+  const ct = assetRes.headers.get('content-type') || '';
+  if (ct.includes('text/html')) {
+    const rewritten = rewriteBrandOrigin(await assetRes.text(), origin);
+    const headers = new Headers(assetRes.headers);
+    for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
+      headers.set(key, value);
+    }
+    headers.set('Vary', 'User-Agent');
+    headers.delete('Content-Length');
+    return new Response(rewritten, { status: assetRes.status, headers });
+  }
+  return assetRes;
+}
+
 // Guard /version.json, /sw.js, and /assets/* directly at the Worker layer so
 // Cloudflare SPA fallback never masks deleted chunks with index.html (MIME trap).
 app.get('/version.json', async (c) => {
@@ -110,6 +193,17 @@ app.get('/sw.js', async (c) => {
   }
   return withHeaders(assetRes, NO_STORE_HEADERS);
 });
+
+app.get('/robots.txt', (c) => serveCrawlerAsset(c, 'text/plain; charset=utf-8'));
+app.get('/sitemap.xml', (c) => serveCrawlerAsset(c, 'application/xml; charset=utf-8'));
+app.get('/llms.txt', (c) => serveCrawlerAsset(c, 'text/plain; charset=utf-8'));
+app.get('/llms-full.txt', (c) => serveCrawlerAsset(c, 'text/plain; charset=utf-8'));
+
+app.get('/', serveGeoOrSpa);
+
+for (const geoPath of GEO_SSR_PATHS) {
+  app.get(geoPath, serveGeoOrSpa);
+}
 
 app.get('/assets/*', async (c) => {
   const assetRes = await c.env.ASSETS.fetch(c.req.raw);
@@ -135,6 +229,9 @@ app.get('/assets/*', async (c) => {
 app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) {
     return c.json({ error: 'API route not found.' }, 404);
+  }
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') {
+    return serveGeoOrSpa(c);
   }
   const assetRes = await c.env.ASSETS.fetch(c.req.raw);
   const ct = assetRes.headers.get('content-type') || '';

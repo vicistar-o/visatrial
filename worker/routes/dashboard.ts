@@ -144,7 +144,7 @@ dashboardRoutes.post('/magic-link', async (c) => {
     .run();
 
   if (c.env.RESEND_API_KEY) {
-    const appUrl = c.env.APP_URL || 'https://visatrial.aliax.xyz';
+    const appUrl = (c.env.APP_URL || new URL(c.req.url).origin || 'https://visatrial.com').replace(/\/+$/, '');
     const link = `${appUrl}/?email=${encodeURIComponent(user.email)}&token=${encodeURIComponent(token)}`;
     c.executionCtx.waitUntil(
       sendResendEmail(

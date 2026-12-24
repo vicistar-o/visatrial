@@ -84,7 +84,7 @@ leadsRoutes.post('/', async (c) => {
     .run();
 
   if (c.env.RESEND_API_KEY) {
-    const appUrl = c.env.APP_URL || 'https://visatrial.aliax.xyz';
+    const appUrl = (c.env.APP_URL || new URL(c.req.url).origin || 'https://visatrial.com').replace(/\/+$/, '');
     c.executionCtx.waitUntil(
       sendResendEmail(
         c.env.RESEND_API_KEY,

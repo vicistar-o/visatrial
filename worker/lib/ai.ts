@@ -307,7 +307,7 @@ async function callOpenRouter(
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 900,
-  appUrl = 'https://visatrial.aliax.xyz'
+  appUrl = 'https://visatrial.com'
 ): Promise<string> {
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
@@ -363,7 +363,7 @@ export async function callConsularLLM(
           systemPrompt,
           userPrompt,
           maxTokens,
-          env.APP_URL || 'https://visatrial.aliax.xyz'
+          env.APP_URL || 'https://visatrial.com'
         );
       } catch (err) {
         console.warn(
