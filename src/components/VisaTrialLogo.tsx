@@ -25,15 +25,15 @@ export function VisaTrialLogo({ size = 22, className = '' }: VisaTrialLogoProps)
         strokeOpacity="0.1"
         strokeWidth="6"
       />
-      <path d="M322 158V358" stroke="#52525B" strokeWidth="44" strokeLinecap="round" />
+      <path d="M324 162V358" stroke="#52525B" strokeWidth="44" strokeLinecap="round" />
       <path
-        d="M122 158L204 358L278 190Q292 158 326 158H390"
+        d="M124 162L206 358L292 162H388"
         stroke="#F5F5F7"
         strokeWidth="44"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="390" cy="342" r="22" fill="#EF4444" />
+      <circle cx="388" cy="342" r="22" fill="#EF4444" />
     </svg>
   );
 }
