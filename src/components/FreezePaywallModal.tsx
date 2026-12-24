@@ -237,7 +237,7 @@ export function FreezePaywallModal({
         aria-modal="true"
         aria-label="Resume embassy interview checkout"
       >
-        <div className="fade-up w-full max-w-md rounded-t-3xl border border-white/[0.1] bg-[#101013] p-6 font-sans text-[#F5F5F7] shadow-[0_-16px_50px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.07)] sm:rounded-2xl">
+        <div className="fade-up w-full max-w-md rounded-t-3xl border border-white/[0.1] bg-[#101013] p-6 font-sans text-[#F5F5F7] shadow-[0_-16px_50px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.07)] sm:rounded-2xl md:max-w-lg md:p-7">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-[22px] leading-tight font-bold tracking-[-0.03em] text-white">
@@ -366,7 +366,7 @@ export function FreezePaywallModal({
       aria-modal="true"
       aria-label="Officer unconvinced"
     >
-      <div className="fade-up my-auto w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#101013]/95 p-5 font-sans text-[#F5F5F7] shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <div className="fade-up my-auto w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#101013]/95 p-5 font-sans text-[#F5F5F7] shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_0_rgba(255,255,255,0.06)] md:max-w-lg md:p-7">
         {/* Top Status Pill */}
         <div className="inline-flex items-center gap-2 rounded-full border border-red-500/35 bg-red-950/40 px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-red-200">
           <span className="rec-dot h-2 w-2 rounded-full bg-[#EF4444]" />

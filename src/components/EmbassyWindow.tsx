@@ -687,7 +687,7 @@ export function EmbassyWindow({
 
       {/* Top LED Status Bar */}
       <header className="relative z-10 shrink-0 border-b border-white/[0.06] bg-[#050507]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.1em]">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.1em] md:max-w-2xl md:px-6 lg:max-w-6xl lg:px-8 lg:py-3.5">
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
@@ -726,14 +726,14 @@ export function EmbassyWindow({
         </div>
       </header>
 
-      {/* Main Booth Content */}
+      {/* Main Booth Content — Vertical on mobile/tablet, Dual-Pane Intercom Desk on desktop */}
       <main
-        className={`relative z-10 mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col justify-between gap-3 px-4 py-3.5 transition-opacity duration-300 ${
+        className={`relative z-10 mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col justify-between gap-3 px-4 py-3.5 transition-opacity duration-300 md:max-w-2xl md:gap-5 md:px-6 md:py-6 lg:grid lg:max-w-6xl lg:grid-cols-12 lg:items-center lg:gap-8 lg:px-8 lg:py-8 ${
           frozen ? 'pointer-events-none opacity-45 blur-[1px]' : 'opacity-100'
         }`}
       >
         {/* Centerpiece Frosted Glass Embassy Intercom */}
-        <section className="relative flex shrink flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+        <section className="relative flex shrink flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)] md:p-6 lg:col-span-7 lg:min-h-[420px] lg:justify-between lg:p-8">
           <div className="scanline-overlay absolute inset-0" />
 
           {mode === 'paid' && (
@@ -745,10 +745,10 @@ export function EmbassyWindow({
             </div>
           )}
 
-          <div className="relative flex flex-col items-center py-2 text-center">
+          <div className="relative flex flex-col items-center py-2 text-center lg:flex-1 lg:justify-center lg:py-6">
             {/* Frosted Acoustic Intercom Ring + 7 Live Animated Audio Bars */}
             <div
-              className={`relative flex h-20 w-20 items-center justify-center rounded-full border bg-[#070709] transition-colors duration-300 sm:h-24 sm:w-24 ${
+              className={`relative flex h-20 w-20 items-center justify-center rounded-full border bg-[#070709] transition-colors duration-300 sm:h-24 sm:w-24 md:h-28 md:w-28 lg:h-36 lg:w-36 ${
                 silentHesitationFlash
                   ? 'border-[#EF4444]/60 shadow-[0_0_24px_rgba(239,68,68,0.22)]'
                   : officerSpeaking
@@ -840,7 +840,7 @@ export function EmbassyWindow({
           </div>
 
           {/* Crisp Subtitle Caption Box */}
-          <div className="relative mt-1.5 rounded-xl border border-white/[0.07] bg-[#08080A] px-4 py-3">
+          <div className="relative mt-1.5 rounded-xl border border-white/[0.07] bg-[#08080A] px-4 py-3 md:px-5 md:py-4 lg:mt-4 lg:px-6 lg:py-5">
             {reviewing ? (
               mode === 'paid' ? (
                 <div className="flex items-center justify-center gap-2 py-1.5 font-mono text-[11.5px] font-medium uppercase tracking-[0.12em] text-[#A1A1AA]">
@@ -868,7 +868,7 @@ export function EmbassyWindow({
               )
             ) : (
               <div>
-                <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7]">
+                <p className="text-[15.5px] leading-[1.45] font-medium text-[#F5F5F7] md:text-[17px] lg:text-[19px] lg:leading-[1.5]">
                   {activeQuestionText || 'Preparing your interview...'}
                 </p>
                 {inputMode === 'voice' && activeQuestionText && !recording && !officerSpeaking && (
@@ -888,6 +888,8 @@ export function EmbassyWindow({
           </div>
         </section>
 
+        {/* Right Desk Column on Desktop: Alerts + Input Controls */}
+        <div className="flex shrink-0 flex-col gap-3 lg:col-span-5 lg:gap-4">
         {/* Status Alerts / Toasts */}
         {(autoStopToast || retryNotice || micError || (networkError && pendingSub)) && (
           <div className="shrink-0 space-y-2">
@@ -926,7 +928,7 @@ export function EmbassyWindow({
         {/* Input Controls: Voice Mode or Silent Typing Mode */}
         <section className="shrink-0 pb-1">
           {inputMode === 'voice' ? (
-            <div className="rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+            <div className="rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] md:p-5 lg:p-6">
               <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.1em]">
                 <span
                   className={
@@ -1009,7 +1011,7 @@ export function EmbassyWindow({
             </div>
           ) : (
             <div
-              className={`rounded-2xl border p-4 transition-colors ${
+              className={`rounded-2xl border p-4 transition-colors md:p-5 lg:p-6 ${
                 silentHesitationFlash
                   ? 'hesitation-flash border-[#EF4444]'
                   : 'border-white/[0.09] bg-[#101013] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
@@ -1049,7 +1051,7 @@ export function EmbassyWindow({
                   }
                 }}
                 placeholder="Type your answer..."
-                className="w-full resize-none rounded-xl border border-white/[0.08] bg-[#08080A] px-3.5 py-2.5 text-[14.5px] text-[#F5F5F7] placeholder:text-[#71717A] focus:border-white/30 focus:outline-none disabled:opacity-50"
+                className="w-full resize-none rounded-xl border border-white/[0.08] bg-[#08080A] px-3.5 py-2.5 text-[14.5px] text-[#F5F5F7] placeholder:text-[#71717A] focus:border-white/30 focus:outline-none disabled:opacity-50 lg:min-h-[140px] lg:p-4 lg:text-[15.5px]"
               />
 
               <button
@@ -1074,9 +1076,13 @@ export function EmbassyWindow({
               >
                 Switch to voice mode
               </button>
+              <p className="mt-1 hidden text-center text-[11px] text-[#52525B] lg:block">
+                Press Enter to submit · Shift + Enter for new line
+              </p>
             </div>
           )}
         </section>
+        </div>
       </main>
 
       {/* Overlay slot for FreezePaywallModal */}

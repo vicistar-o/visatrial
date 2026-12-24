@@ -11,7 +11,7 @@ export function LegalFooter({ className = '', topAction }: LegalFooterProps) {
       className={`no-print border-t border-white/[0.06] px-4 py-4 text-center ${className}`}
     >
       {topAction ? <div className="mb-2.5">{topAction}</div> : null}
-      <p className="mx-auto max-w-md text-[11px] leading-relaxed text-[#52525B]">
+      <p className="mx-auto max-w-md text-[11px] leading-relaxed text-[#52525B] md:max-w-2xl lg:max-w-4xl">
         Practice simulator only. Not affiliated with any embassy or government, and does not guarantee visa approval.{' '}
         <a
           href="mailto:support@visatrial.com"

@@ -77,14 +77,14 @@ export function InAppBrowserGate({
       <div className="consular-grid pointer-events-none absolute inset-0 opacity-[0.12]" />
 
       <header className="relative z-10 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em]">
+        <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em] md:max-w-xl">
           <span className="text-[#F59E0B]/90">MIC ACCESS BLOCKED</span>
           <span className="font-mono text-[#8E8E93]">WINDOW 4</span>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-8">
-        <div className="fade-up rounded-2xl border border-white/[0.09] bg-[#101013] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-8 md:max-w-xl md:py-12">
+        <div className="fade-up rounded-2xl border border-white/[0.09] bg-[#101013] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)] md:p-8">
           <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-red-500/30 bg-red-950/40 text-[#EF4444]">
             <MicOff className="h-5 w-5" />
           </div>

@@ -237,7 +237,7 @@ export function IntakeFlow({
 
       {/* Top Navigation & Progress Bar */}
       <header className="sticky top-0 z-20 bg-[#050507]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-5 py-3.5">
+        <div className="mx-auto flex max-w-lg items-center justify-between px-5 py-3.5 md:max-w-xl lg:max-w-2xl lg:px-6 lg:py-4">
           <button
             type="button"
             onClick={handleBack}
@@ -260,12 +260,12 @@ export function IntakeFlow({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col px-5 pt-10 pb-10">
+      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col px-5 pt-10 pb-10 md:max-w-xl md:pt-14 lg:max-w-2xl lg:px-6 lg:pt-16">
         {/* Step 1: Visa Type */}
         {step === 1 && (
           <div key="step-1" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 Which visa are you interviewing for?
               </h1>
               <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">
@@ -316,7 +316,7 @@ export function IntakeFlow({
         {step === 2 && (
           <div key="step-2" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 Have you been refused before?
               </h1>
               <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">
@@ -380,15 +380,15 @@ export function IntakeFlow({
         {step === 3 && (
           <div key="step-3" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 {sponsorHeadline}
               </h1>
-              <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">
+              <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93] md:text-[16px]">
                 Officers refuse thousands of applicants who can&apos;t clearly explain their sponsor.
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3.5 md:space-y-0">
               {[
                 { id: 'myself' as SponsorType, label: 'Myself', meta: 'Personal savings · income' },
                 { id: 'parents' as SponsorType, label: 'Parents', meta: 'Family income · business' },
@@ -419,7 +419,7 @@ export function IntakeFlow({
         {step === 4 && (
           <div key="step-4" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 Your home ties
               </h1>
               <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">
@@ -488,15 +488,15 @@ export function IntakeFlow({
         {step === 5 && (
           <div key="step-5" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 When is your embassy appointment?
               </h1>
-              <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">
+              <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93] md:text-[16px]">
                 Officers don&apos;t care how close your date is. Let&apos;s see if you&apos;re actually ready.
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3.5 md:space-y-0">
               {[
                 { id: 'within_7_days' as AppointmentWindow, label: 'Within 7 days', badge: 'Urgent' },
                 { id: 'this_month' as AppointmentWindow, label: 'This month', badge: 'Soon' },
@@ -519,7 +519,7 @@ export function IntakeFlow({
         {step === 6 && (
           <div key="step-6" className="fade-up space-y-6">
             <div>
-              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px]">
+              <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-white sm:text-[32px] md:text-[36px] lg:text-[40px]">
                 What is on the line?
               </h1>
               <p className="mt-2.5 text-[15px] leading-[1.45] text-[#8E8E93]">

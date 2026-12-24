@@ -146,8 +146,8 @@ export function RealityCheckScreen({
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#050507] px-5 py-10 font-sans text-[#F5F5F7]">
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between">
+    <div className="flex min-h-[100dvh] flex-col bg-[#050507] px-5 py-10 font-sans text-[#F5F5F7] md:px-8 md:py-14">
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-between md:max-w-2xl lg:max-w-3xl lg:justify-center lg:gap-12">
         {/* Clean Minimal Score Header (No Currency Toggle) */}
         <div className="font-mono text-[11px] uppercase tracking-[0.14em]">
           <span className="text-[#71717A]">SCORE · </span>
@@ -161,13 +161,13 @@ export function RealityCheckScreen({
         </div>
 
         {/* Centerpiece Copy */}
-        <div className="fade-up my-12 space-y-6">
-          <h1 className="text-[42px] leading-[1.05] font-bold tracking-[-0.03em] text-white sm:text-[48px]">
+        <div className="fade-up my-12 space-y-6 lg:my-0 lg:space-y-8">
+          <h1 className="text-[42px] leading-[1.05] font-bold tracking-[-0.03em] text-white sm:text-[48px] md:text-[56px] lg:text-[66px]">
             {isStrongScore ? 'Not yet.' : 'Honestly? No.'}
           </h1>
 
           {isStrongScore ? (
-            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6]">
+            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6] md:text-[17.5px] lg:max-w-2xl lg:text-[18.5px]">
               <p>
                 You handled a standard officer well. Problem is, you don&apos;t pick who&apos;s behind the glass.
               </p>
@@ -177,7 +177,7 @@ export function RealityCheckScreen({
               </p>
             </div>
           ) : (
-            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6]">
+            <div className="space-y-4 text-[16px] leading-relaxed text-[#D1D1D6] md:text-[17.5px] lg:max-w-2xl lg:text-[18.5px]">
               <p>
                 That was just the beginning. We fixed a few answers today, sure, but the way you&apos;re answering right now? When you stand at that embassy glass, you&apos;re probably going to freeze up, get rejected, and lose your{' '}
                 <span className="font-semibold text-white">{moneyStakesLabel}</span>.
@@ -190,7 +190,7 @@ export function RealityCheckScreen({
         </div>
 
         {/* Bottom CTA & Quiet Escape */}
-        <div className="space-y-3.5">
+        <div className="space-y-3.5 md:max-w-md">
           {error && (
             <p className="rounded-xl border border-red-500/40 bg-red-950/35 px-3.5 py-2.5 text-[13px] text-red-200">
               {error}

@@ -122,7 +122,7 @@ export function DreadScreen({
       <div className="consular-grid pointer-events-none absolute inset-0 opacity-[0.12]" />
 
       <header className="relative z-10 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em]">
+        <div className="mx-auto flex max-w-lg items-center justify-between text-[11px] font-medium uppercase tracking-[0.12em] md:max-w-2xl">
           <div className="flex items-center gap-2.5">
             {onBack && (
               <button
@@ -146,8 +146,8 @@ export function DreadScreen({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-8">
-        <div className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+      <main className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 py-8 md:max-w-2xl md:py-12">
+        <div className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.06)] md:p-8">
           {phase === 'scanning' && (
             <div className="scan-sweep pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-transparent via-[#EF4444]/10 to-transparent" />
           )}
@@ -157,7 +157,7 @@ export function DreadScreen({
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
                 CASE FILE · {VISA_TYPE_LABEL[intake.visaType].toUpperCase()}
               </p>
-              <h1 className="mt-1.5 text-[20px] leading-[1.15] font-bold tracking-[-0.03em] text-white sm:text-[22px]">
+              <h1 className="mt-1.5 text-[20px] leading-[1.15] font-bold tracking-[-0.03em] text-white sm:text-[22px] md:text-[26px]">
                 {phase === 'scanning'
                   ? 'Scanning your profile...'
                   : 'File loaded. Officer is waiting.'}

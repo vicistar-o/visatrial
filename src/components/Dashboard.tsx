@@ -396,7 +396,7 @@ export function Dashboard({
     <div className="flex min-h-[100dvh] flex-col bg-[#050507] font-sans text-[#F5F5F7]">
       {/* Header */}
       <header className="no-print sticky top-0 z-20 border-b border-white/[0.06] bg-[#050507]/95 px-5 py-3.5 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 md:max-w-2xl lg:max-w-6xl lg:px-3">
           <button
             type="button"
             onClick={onBackHome}
@@ -431,8 +431,10 @@ export function Dashboard({
       </header>
 
       <main
-        className={`mx-auto flex w-full max-w-lg flex-1 flex-col space-y-5 px-5 py-6 ${
-          !email || (!dashboard && !loading && Boolean(error)) ? 'justify-center' : ''
+        className={`mx-auto flex w-full max-w-lg flex-1 flex-col space-y-5 px-5 py-6 md:max-w-2xl md:py-8 ${
+          !email || (!dashboard && !loading && Boolean(error))
+            ? 'justify-center lg:max-w-md'
+            : 'lg:max-w-6xl lg:px-8 lg:py-10'
         }`}
       >
         {!email || (!dashboard && !loading && Boolean(error)) ? (
@@ -542,9 +544,9 @@ export function Dashboard({
             <span>Loading your training records...</span>
           </div>
         ) : dashboard ? (
-          <>
-            {/* Account Summary & Launch Card */}
-            <section className="no-print rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+          <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
+            {/* Account Summary & Launch Card — mobile #1, desktop left column */}
+            <section className="no-print order-1 rounded-2xl border border-white/[0.09] bg-[#101013] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.06)] lg:col-span-5 lg:col-start-1 lg:row-start-1">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#8E8E93]">
@@ -707,6 +709,8 @@ export function Dashboard({
               )}
             </section>
 
+            {/* Past Trials + Cheat Sheet — mobile #2 & #3, desktop right column */}
+            <div className="order-2 space-y-5 lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1 lg:space-y-6">
             {/* Past Trials List */}
             <section className="no-print space-y-3">
               <h2 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]">
@@ -901,9 +905,10 @@ export function Dashboard({
                 </div>
               ) : null}
             </section>
+            </div>
 
-            {/* 25% Cash Referral Card */}
-            <section className="no-print rounded-2xl border border-white/[0.09] bg-[#101013] p-5">
+            {/* 25% Cash Referral Card — mobile #4, desktop left column below Launcher */}
+            <section className="no-print order-3 rounded-2xl border border-white/[0.09] bg-[#101013] p-5 lg:col-span-5 lg:col-start-1 lg:row-start-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#10B981]">
                   25% CASH REFERRAL
@@ -959,7 +964,7 @@ export function Dashboard({
                 Payouts sent weekly via bank transfer or PayPal · email support@visatrial.com to claim.
               </p>
             </section>
-          </>
+          </div>
         ) : null}
       </main>
 
