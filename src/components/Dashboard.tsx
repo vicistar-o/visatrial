@@ -331,10 +331,10 @@ export function Dashboard({
       : CORE_214B_ESSENTIALS;
 
   const referralOrigin = useMemo(() => {
-    if (typeof window === 'undefined') return 'https://visatrial.com';
+    if (typeof window === 'undefined') return 'https://visatrial.aliax.xyz';
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) {
-      return 'https://visatrial.com';
+      return 'https://visatrial.aliax.xyz';
     }
     return window.location.origin;
   }, []);

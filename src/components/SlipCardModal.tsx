@@ -174,7 +174,13 @@ export function SlipCardModal({
           {verdictType === 'approved' && referralCode && (
             <a
               href={`https://wa.me/?text=${encodeURIComponent(
-                `I just scored ${score}/100 (Approved) on VisaTrial's US embassy interview simulator. Test yourself before your interview: https://visatrial.com/?ref=${referralCode}`,
+                `I just scored ${score}/100 (Approved) on VisaTrial's US embassy interview simulator. Test yourself before your interview: ${
+                  typeof window !== 'undefined' &&
+                  window.location.hostname !== 'localhost' &&
+                  window.location.hostname !== '127.0.0.1'
+                    ? window.location.origin
+                    : 'https://visatrial.aliax.xyz'
+                }/?ref=${referralCode}`,
               )}`}
               target="_blank"
               rel="noopener noreferrer"

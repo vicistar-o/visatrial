@@ -32,8 +32,14 @@
       "head_sampling_rate": 0.1
     }
   },
+  "routes": [
+    {
+      "pattern": "visatrial.aliax.xyz",
+      "custom_domain": true
+    }
+  ],
   "vars": {
-    "APP_URL": "https://visatrial.com",
+    "APP_URL": "https://visatrial.aliax.xyz",
     "SUPPORT_EMAIL": "support@visatrial.com",
     "PAYMENT_MODE": "sandbox"
   }
