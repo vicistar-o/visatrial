@@ -106,11 +106,16 @@ describe('history route mapping', () => {
       screen: 'geo_tool',
       geoPath: '/tools/sponsor-answer-builder',
     });
+    expect(parseAppRoute('/admin')).toEqual({ screen: 'admin' });
+    expect(parseAppRoute('/admin/')).toEqual({ screen: 'admin' });
+    expect(parseAppRoute('/admin/trials')).toEqual({ screen: 'admin' });
+    expect(parseAppRoute('/admin/settings/deep')).toEqual({ screen: 'admin' });
   });
 
   it('falls back to landing for invalid or unknown routes', () => {
     expect(parseAppRoute('/intake/0')).toEqual({ screen: 'landing' });
     expect(parseAppRoute('/intake/7')).toEqual({ screen: 'landing' });
+    expect(parseAppRoute('/administrator')).toEqual({ screen: 'landing' });
     expect(parseAppRoute('/does-not-exist')).toEqual({ screen: 'landing' });
   });
 
@@ -129,6 +134,7 @@ describe('history route mapping', () => {
     expect(getPathForScreen('geo_tool', { geoPath: '/tools/214b-risk-check' })).toBe(
       '/tools/214b-risk-check',
     );
+    expect(getPathForScreen('admin')).toBe('/admin');
   });
 });
 

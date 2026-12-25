@@ -10,6 +10,7 @@ import {
   renderGeoSsrPage,
 } from './lib/geoSsr';
 import type { RuntimeEnv } from './lib/prompts';
+import { adminRoutes } from './routes/admin';
 import { dashboardRoutes } from './routes/dashboard';
 import { geoRoutes } from './routes/geo';
 import { interviewRoutes } from './routes/interview';
@@ -23,7 +24,7 @@ app.use(
   cors({
     origin: (origin) => origin || '*',
     allowMethods: ['GET', 'POST', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature', 'X-Korapay-Signature'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature', 'X-Korapay-Signature', 'X-Admin-Password'],
     maxAge: 86400,
   })
 );
@@ -78,6 +79,7 @@ app.get('/api/health', async (c) => {
   });
 });
 
+app.route('/api/admin', adminRoutes);
 app.route('/api/geo', geoRoutes);
 app.route('/api/leads', leadsRoutes);
 app.route('/api/payments', paymentRoutes);

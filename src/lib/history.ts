@@ -19,7 +19,8 @@ export type AppScreen =
   | 'signin'
   | 'dashboard'
   | 'geo_info'
-  | 'geo_tool';
+  | 'geo_tool'
+  | 'admin';
 
 export interface ParsedRoute {
   screen: AppScreen;
@@ -34,6 +35,10 @@ export function parseAppRoute(pathname: string): ParsedRoute {
 
   if (clean === '/') {
     return { screen: 'landing' };
+  }
+
+  if (clean === '/admin' || clean.startsWith('/admin/')) {
+    return { screen: 'admin' };
   }
 
   if (isGeoInfoPath(clean)) {
@@ -111,6 +116,8 @@ export function getPathForScreen(
       return '/signin';
     case 'dashboard':
       return options?.hasEmail === false ? '/signin' : '/dashboard';
+    case 'admin':
+      return '/admin';
     default:
       return '/';
   }

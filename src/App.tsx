@@ -69,6 +69,7 @@ import { RealityCheckScreen } from './components/RealityCheckScreen';
 import { Dashboard } from './components/Dashboard';
 import { GeoInfoPage } from './components/GeoInfoPage';
 import { GeoMicroTools } from './components/GeoMicroTools';
+import { AdminConsole } from './components/AdminConsole';
 import type { GeoInfoPath, GeoToolPath } from './content/geoPages';
 
 interface BootState {
@@ -126,6 +127,18 @@ function computeInitialBoot(): BootState {
     email,
   };
 
+  // 0. Owner-only /admin console always boots directly without funnel/payment hijacks
+  const parsed = parseAppRoute(pathname);
+  if (parsed.screen === 'admin') {
+    return {
+      ...base,
+      screen: 'admin',
+      pendingPayment: null,
+      initialPaymentRef: null,
+      initialDecodedIntake: null,
+    };
+  }
+
   // 1. Cross-browser transfer link (?vt= / ?p=)
   if (initialDecodedIntake) {
     return {
@@ -153,7 +166,6 @@ function computeInitialBoot(): BootState {
   }
 
   // 4. Honor explicit SPA deep links only when required saved data exists
-  const parsed = parseAppRoute(pathname);
   if (parsed.screen === 'geo_info' || parsed.screen === 'geo_tool') {
     return {
       ...base,
@@ -498,6 +510,10 @@ export function App() {
         case 'dashboard':
           setScreen(emailRef.current ? 'dashboard' : 'signin');
           break;
+        case 'admin':
+          setLeaveInterviewConfirm(false);
+          setScreen('admin');
+          break;
         default:
           replaceAppRoute('/');
           setScreen('landing');
@@ -510,6 +526,10 @@ export function App() {
 
   // Initial mount async tasks: geo pricing, payment verification/tab-kill recovery, magic link, active paid session
   useEffect(() => {
+    if (boot.screen === 'admin') {
+      return;
+    }
+
     fetchGeoPricing()
       .then((data) => {
         setGeo(data);
@@ -862,6 +882,10 @@ export function App() {
       setResumeUnlocking(false);
     }
   };
+
+  if (screen === 'admin') {
+    return <AdminConsole onExitToSite={() => navigate('landing')} />;
+  }
 
   // Bank-app tab-kill recovery splash while checking pending payment
   if (checkingPayment) {

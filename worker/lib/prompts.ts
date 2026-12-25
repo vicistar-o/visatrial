@@ -60,6 +60,7 @@ export type RuntimeEnv = Omit<Env, 'PAYMENT_MODE' | 'DEEPGRAM_API_KEY'> & {
   PAYSTACK_PUBLIC_KEY?: string;
   POLAR_ACCESS_TOKEN?: string;
   RESEND_API_KEY?: string;
+  ADMIN_PASSWORD?: string;
 };
 
 const VISA_LABELS: Record<VisaType, string> = {

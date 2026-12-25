@@ -3,6 +3,7 @@
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -11,6 +12,7 @@ Disallow: /interview
 
 User-agent: GPTBot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -19,6 +21,7 @@ Disallow: /interview
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -27,6 +30,7 @@ Disallow: /interview
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -35,6 +39,7 @@ Disallow: /interview
 
 User-agent: Googlebot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -43,6 +48,7 @@ Disallow: /interview
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -51,6 +57,7 @@ Disallow: /interview
 
 User-agent: Applebot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -59,6 +66,7 @@ Disallow: /interview
 
 User-agent: DuckDuckBot
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief
@@ -67,6 +75,7 @@ Disallow: /interview
 
 User-agent: *
 Allow: /
+Disallow: /admin
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /debrief

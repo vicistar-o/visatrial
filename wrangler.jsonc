@@ -24,7 +24,9 @@
       "/best-us-visa-mock-interview-tools",
       "/vs/*",
       "/guides/*",
-      "/tools/*"
+      "/tools/*",
+      "/admin",
+      "/admin/*"
     ]
   },
   "d1_databases": [

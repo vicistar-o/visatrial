@@ -5,7 +5,7 @@ const MIN_CHECK_GAP_MS = 15_000;
 const RELOAD_COOLDOWN_MS = 60_000;
 
 // Defer automatic reload on routes where refreshing interrupts active voice, checkout, or auth.
-const SENSITIVE_ROUTE_PREFIXES = ['/interview', '/checkout', '/verdict', '/signin'];
+const SENSITIVE_ROUTE_PREFIXES = ['/interview', '/checkout', '/verdict', '/signin', '/admin'];
 
 type UpdateListener = (buildId: string | null) => void;
 

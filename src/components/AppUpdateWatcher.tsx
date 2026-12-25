@@ -7,9 +7,16 @@ import {
   triggerPendingUpdateNow,
 } from '../lib/appUpdater';
 
+function checkIsAdminRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname;
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
+
 export function AppUpdateWatcher() {
   const [pendingBuildId, setPendingBuildId] = useState<string | null>(null);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminRoute);
 
   useEffect(() => {
     return subscribeToPendingUpdate((nextBuildId) => {
@@ -19,6 +26,7 @@ export function AppUpdateWatcher() {
 
   useEffect(() => {
     const onRouteChange = () => {
+      setIsAdminRoute(checkIsAdminRoute());
       if (applyPendingUpdateIfSafe()) {
         return;
       }
@@ -41,7 +49,9 @@ export function AppUpdateWatcher() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-white/[0.12] bg-[#101013]/95 px-4 py-3 font-sans text-[#F5F5F7] shadow-[0_18px_45px_rgba(0,0,0,0.8)] backdrop-blur-md"
+      className={`fixed left-1/2 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-white/[0.12] bg-[#101013]/95 px-4 py-3 font-sans text-[#F5F5F7] shadow-[0_18px_45px_rgba(0,0,0,0.8)] backdrop-blur-md ${
+        isAdminRoute ? 'top-[4.25rem] lg:top-auto lg:bottom-4' : 'bottom-4'
+      }`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
