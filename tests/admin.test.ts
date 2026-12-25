@@ -290,6 +290,8 @@ function createMockD1(state: MockDbState): RuntimeEnv['DB'] {
         let rows = [...state.payments];
         if (normalized.includes("IN ('paid', 'success', 'completed')")) {
           rows = rows.filter((p) => isPaidStatus(p.status));
+        } else if (normalized.includes("lower(status) = 'pending'")) {
+          rows = rows.filter((p) => p.status.toLowerCase() === 'pending');
         }
         return { count: rows.length };
       }
@@ -578,6 +580,9 @@ describe('adminRoutes', () => {
     expect(body.stats).toEqual({
       totalUsers: 2,
       paidUsers: 1,
+      totalVisitors: 2,
+      stuckCheckouts: 0,
+      pendingPayments: 1,
       totalCreditsRemaining: 6,
       totalSessions: 2,
       activeSessions: 1,
@@ -787,5 +792,24 @@ describe('adminRoutes', () => {
       env
     );
     expect(badExport.status).toBe(400);
+  });
+
+  it('requires DELETE confirmation before wiping test data', async () => {
+    const app = createTestApp();
+    const env = createEnv(createSeedState(), TEST_ADMIN_SECRET);
+
+    const rejected = await app.request(
+      '/api/admin/reset-test-data',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Password': TEST_ADMIN_SECRET,
+        },
+        body: JSON.stringify({ confirmation: 'wipe' }),
+      },
+      env
+    );
+    expect(rejected.status).toBe(400);
   });
 });

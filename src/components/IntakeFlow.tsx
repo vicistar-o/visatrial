@@ -12,6 +12,7 @@ import type {
   WorkStatus,
 } from '../types/visatrial';
 import { saveIntakeDraft } from '../lib/storage';
+import { trackEvent } from '../lib/telemetry';
 
 interface IntakeFlowProps {
   initialIntake?: Partial<IntakeProfile>;
@@ -61,6 +62,12 @@ export function IntakeFlow({
 
   const [refusalFlash, setRefusalFlash] = useState(false);
   const [autoAdvancingStep, setAutoAdvancingStep] = useState<number | null>(null);
+  const [prevStep, setPrevStep] = useState(step);
+  if (prevStep !== step) {
+    setPrevStep(step);
+    if (autoAdvancingStep !== null) setAutoAdvancingStep(null);
+    if (refusalFlash) setRefusalFlash(false);
+  }
   const isAutoAdvancing = autoAdvancingStep === step;
   const advanceTimerRef = useRef<number | null>(null);
 
@@ -128,6 +135,7 @@ export function IntakeFlow({
   const handleBack = () => {
     clearPendingAdvance();
     setRefusalFlash(false);
+    trackEvent('step_back', { source: 'ui', from: `intake_${step}`, to: step === 1 ? 'landing' : `intake_${step - 1}` });
     if (step === 1) {
       onExit();
     } else {
@@ -151,11 +159,13 @@ export function IntakeFlow({
       setMoneyStakes(null);
     }
     setVisaType(value);
+    trackEvent('intake_step_completed', { step: 1, visaType: value });
     autoAdvance(2, 140);
   };
 
   const pickRefusal = (value: boolean) => {
     setPriorRefusal(value);
+    trackEvent('intake_step_completed', { step: 2, priorRefusal: value });
     if (value) {
       setRefusalFlash(true);
       autoAdvance(3, 1100);
@@ -167,11 +177,13 @@ export function IntakeFlow({
 
   const pickSponsor = (value: SponsorType) => {
     setSponsor(value);
+    trackEvent('intake_step_completed', { step: 3, sponsor: value });
     autoAdvance(4, 140);
   };
 
   const pickAppointment = (value: AppointmentWindow) => {
     setAppointmentWindow(value);
+    trackEvent('intake_step_completed', { step: 5, appointmentWindow: value });
     autoAdvance(6, 140);
   };
 
@@ -471,7 +483,15 @@ export function IntakeFlow({
             <button
               type="button"
               disabled={!canContinueTies}
-              onClick={() => goToStep(5)}
+              onClick={() => {
+                trackEvent('intake_step_completed', {
+                  step: 4,
+                  maritalStatus,
+                  workStatus,
+                  travelHistory,
+                });
+                goToStep(5);
+              }}
               className={`mt-2 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all active:scale-[0.98] ${
                 canContinueTies
                   ? 'hover:bg-[#F5F5F7]'

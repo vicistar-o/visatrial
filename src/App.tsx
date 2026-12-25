@@ -24,6 +24,17 @@ import {
 } from './lib/audioRecorder';
 import { selectQ1Clip, selectQ2Clip, selectQ3Clip } from './lib/routing';
 import {
+  clearTelemetrySession,
+  installTelemetryLifecycleListeners,
+  setTelemetryContext,
+  trackEvent,
+} from './lib/telemetry';
+import {
+  isSessionNotFoundError,
+  resolveBackAction,
+  shouldAutoResumeScreen,
+} from './lib/navigation';
+import {
   getPathForScreen,
   parseAppRoute,
   pushAppRoute,
@@ -165,7 +176,7 @@ function computeInitialBoot(): BootState {
     };
   }
 
-  // 4. Honor explicit SPA deep links only when required saved data exists
+  // 4. Honor explicit SPA deep links & anti-ambush reload guard
   if (parsed.screen === 'geo_info' || parsed.screen === 'geo_tool') {
     return {
       ...base,
@@ -173,59 +184,28 @@ function computeInitialBoot(): BootState {
       geoPath: parsed.geoPath ?? null,
     };
   }
-  if (parsed.screen !== 'landing') {
-    switch (parsed.screen) {
-      case 'intake': {
-        const targetStep = parsed.intakeStep ?? 1;
-        if (targetStep === 1 || intakeDraft || savedIntake) {
-          return { ...base, screen: 'intake', intakeStep: targetStep };
-        }
-        return { ...base, screen: 'landing' };
-      }
-      case 'dread':
-        return savedIntake ? { ...base, screen: 'dread' } : { ...base, screen: 'landing' };
-      case 'in_app_gate':
-        return savedIntake ? { ...base, screen: 'in_app_gate' } : { ...base, screen: 'landing' };
-      case 'window_free':
-        if (savedIntake && base.verdictReached) {
-          return { ...base, screen: 'verdict' };
-        }
-        return savedIntake
-          ? { ...base, screen: 'window_free', needsFreeResumeTap: true }
-          : { ...base, screen: 'landing' };
-      case 'verdict':
-        return savedIntake && base.verdictReached
-          ? { ...base, screen: 'verdict' }
-          : { ...base, screen: 'landing' };
-      case 'checkout':
-        return savedIntake && base.verdictReached
-          ? { ...base, screen: 'checkout' }
-          : { ...base, screen: 'landing' };
-      case 'signin':
-        return { ...base, screen: email ? 'dashboard' : 'signin' };
-      case 'dashboard':
-        return { ...base, screen: email ? 'dashboard' : 'signin' };
-      // Ephemeral screens without loaded server state reset safely to /
-      case 'corrections':
-      case 'reality_check':
-      case 'window_paid':
-      default:
-        return { ...base, screen: 'landing' };
-    }
-  }
 
-  // 5. Returning unpaid user arriving on `/`
-  if (savedIntake && base.verdictReached && base.cutOff) {
-    return { ...base, screen: 'verdict' };
-  }
-  if (savedIntake && freeProgress && (freeProgress.turns.length > 0 || freeProgress.nextTurn > 1)) {
-    return { ...base, screen: 'window_free', needsFreeResumeTap: true };
-  }
-  if (intakeDraft && intakeDraft.step >= 2) {
-    return { ...base, screen: 'intake', intakeStep: intakeDraft.step };
-  }
+  const resolved = shouldAutoResumeScreen({
+    requestedScreen: parsed.screen,
+    intakeStep: parsed.intakeStep ?? base.intakeStep,
+    hasIntake: Boolean(savedIntake),
+    hasIntakeDraft: Boolean(intakeDraft),
+    hasFreeProgress: Boolean(
+      freeProgress && (freeProgress.turns.length > 0 || freeProgress.nextTurn > 1),
+    ),
+    verdictReached: base.verdictReached,
+    hasCutOff: Boolean(base.cutOff),
+    hasEmail: Boolean(email),
+    pendingPayment: storedPending,
+    urlPaymentRef,
+  });
 
-  return base;
+  return {
+    ...base,
+    screen: resolved.screen,
+    intakeStep: resolved.intakeStep ?? base.intakeStep,
+    needsFreeResumeTap: resolved.needsFreeResumeTap,
+  };
 }
 
 export function App() {
@@ -270,10 +250,13 @@ export function App() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [isFirstTrial, setIsFirstTrial] = useState(true);
   const [leaveInterviewConfirm, setLeaveInterviewConfirm] = useState(false);
+  const [sessionResetNotice, setSessionResetNotice] = useState<string | null>(null);
 
   // Refs for popstate handler so listener stays current without re-subscribing constantly
   const screenRef = useRef<AppScreen>(screen);
+  const intakeStepRef = useRef<number>(intakeStep);
   const intakeRef = useRef<IntakeProfile | null>(intake);
+  const freeTurnsRef = useRef<FreeTurnResult[]>(freeTurns);
   const verdictReachedRef = useRef<boolean>(verdictReached);
   const emailRef = useRef<string>(email);
   const activeVerdictRef = useRef<VerdictReport | null>(activeVerdict);
@@ -281,17 +264,60 @@ export function App() {
   const intakeDraftExistsRef = useRef<boolean>(Boolean(loadIntakeDraft()));
   const needsFreeResumeTapRef = useRef<boolean>(needsFreeResumeTap);
   const pushedCheckoutRef = useRef<boolean>(false);
+  const backGuardArmedRef = useRef<boolean>(false);
+  const needsGestureRearmRef = useRef<boolean>(boot.screen !== 'landing' && boot.screen !== 'admin');
   const [freeRunId, setFreeRunId] = useState(0);
 
   useEffect(() => {
     screenRef.current = screen;
+    intakeStepRef.current = intakeStep;
     intakeRef.current = intake;
+    freeTurnsRef.current = freeTurns;
     verdictReachedRef.current = verdictReached;
     emailRef.current = email;
     activeVerdictRef.current = activeVerdict;
     paidStateRef.current = paidState;
     needsFreeResumeTapRef.current = needsFreeResumeTap;
-  }, [screen, intake, verdictReached, email, activeVerdict, paidState, needsFreeResumeTap]);
+    setTelemetryContext({ screen, sessionId: activeSessionId });
+  }, [screen, intakeStep, intake, freeTurns, verdictReached, email, activeVerdict, paidState, needsFreeResumeTap, activeSessionId]);
+
+  const armHistoryGuard = useCallback((force = false) => {
+    if (typeof window === 'undefined') return;
+    if (backGuardArmedRef.current && !force) return;
+    const currentPath = window.location.pathname + window.location.search;
+    window.history.replaceState({ appNav: 'guard', vtPath: currentPath }, '', currentPath);
+    window.history.pushState({ appNav: 'active', vtPath: currentPath, ts: Date.now() }, '', currentPath);
+    backGuardArmedRef.current = true;
+  }, []);
+
+  const markGuardEntry = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const currentPath = window.location.pathname + window.location.search;
+    window.history.replaceState({ appNav: 'guard', vtPath: currentPath }, '', currentPath);
+    backGuardArmedRef.current = true;
+  }, []);
+
+  // Chrome History Manipulation Intervention fix after page reload:
+  // re-arm guard on the very first genuine user interaction.
+  useEffect(() => {
+    if (!needsGestureRearmRef.current) return;
+    const onFirstGesture = () => {
+      if (!needsGestureRearmRef.current) return;
+      needsGestureRearmRef.current = false;
+      if (screenRef.current !== 'landing' && screenRef.current !== 'admin') {
+        armHistoryGuard(true);
+      }
+    };
+    const opts = { capture: true, passive: true } as const;
+    window.addEventListener('pointerdown', onFirstGesture, opts);
+    window.addEventListener('touchstart', onFirstGesture, opts);
+    window.addEventListener('keydown', onFirstGesture, opts);
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, opts);
+      window.removeEventListener('touchstart', onFirstGesture, opts);
+      window.removeEventListener('keydown', onFirstGesture, opts);
+    };
+  }, [armHistoryGuard]);
 
   const updateInputMode = useCallback((mode: InputMode) => {
     setInputMode(mode);
@@ -351,9 +377,15 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [navigate]);
 
-  // Keep URL aligned on initial boot & kick off non-blocking background audio preload
+  // Keep URL aligned on initial boot, kick off background audio preload, and start telemetry
   useEffect(() => {
+    const cleanupTelemetry = installTelemetryLifecycleListeners();
     preloadAllEmbassyAudio();
+    if (boot.screen === 'landing') {
+      trackEvent('viewed_landing', { returning: Boolean(boot.email) }, { screen: 'landing', flushNow: true });
+    } else if (boot.screen === 'dread') {
+      trackEvent('viewed_review', { resumed: true }, { screen: 'dread' });
+    }
     const cleanUrl = new URL(window.location.href);
     const { capturedNew } = captureRefCodeFromUrl();
     if (capturedNew) {
@@ -365,7 +397,7 @@ export function App() {
       cleanUrl.searchParams.delete('p');
       cleanUrl.pathname = '/review';
       window.history.replaceState({ vtPath: '/review' }, '', cleanUrl.pathname + cleanUrl.search);
-      return;
+      return cleanupTelemetry;
     }
 
     if (boot.initialPaymentRef) {
@@ -373,7 +405,7 @@ export function App() {
       cleanUrl.searchParams.delete('reference');
       cleanUrl.searchParams.delete('plan');
       window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
-      return;
+      return cleanupTelemetry;
     }
 
     const hasMagic = Boolean(cleanUrl.searchParams.get('email') && cleanUrl.searchParams.get('token'));
@@ -392,137 +424,113 @@ export function App() {
         );
       }
     }
+    return cleanupTelemetry;
   }, [boot]);
 
-  // Listen to browser / Android hardware Back button (popstate)
+  // Unified browser / Android hardware Back button handler (single precedence chain)
   useEffect(() => {
     const onPopState = () => {
-      const parsed = parseAppRoute(window.location.pathname);
       const current = screenRef.current;
+      const hasExternalCheckoutOverlay =
+        document.documentElement.getAttribute('data-checkout-open') === 'true';
 
-      // Intercept Back during an active interview so edge-swipes don't kill recordings
-      if (current === 'window_free' || current === 'window_paid') {
-        if (parsed.screen !== current && !needsFreeResumeTapRef.current) {
-          pushAppRoute('/interview');
-          setLeaveInterviewConfirm(true);
-          return;
-        }
+      if (current === 'admin') {
+        return;
       }
 
-      // Close ONLY checkout sheet when backing from /checkout -> /verdict
-      if (current === 'checkout' && parsed.screen === 'verdict') {
+      const resolution = resolveBackAction({
+        currentScreen: current,
+        intakeStep: intakeStepRef.current,
+        hasExternalCheckoutOverlay,
+        needsFreeResumeTap: needsFreeResumeTapRef.current,
+        hasFreeTurns: freeTurnsRef.current.length > 0,
+        hasIntake: Boolean(intakeRef.current),
+        hasVerdictReached: verdictReachedRef.current,
+        hasActiveVerdict: Boolean(activeVerdictRef.current),
+        hasEmail: Boolean(emailRef.current),
+      });
+
+      if (resolution.type === 'close_checkout_overlay') {
+        document.documentElement.removeAttribute('data-checkout-open');
+        window.dispatchEvent(new Event('vt:close-checkout-overlay'));
+        trackEvent('closed_checkout_via_back', { screen: current }, { flushNow: true });
+        armHistoryGuard(true);
+        return;
+      }
+
+      if (resolution.type === 'close_checkout_sheet') {
+        audioPlayer.stopActive();
         pushedCheckoutRef.current = false;
+        trackEvent('closed_checkout', { source: 'hardware', plan: 'step1_continue' });
+        replaceAppRoute('/verdict');
         setScreen('verdict');
+        armHistoryGuard(true);
         return;
       }
 
-      // Never allow Back from /verdict into Q3 (no free Q3 retries)
-      if (current === 'verdict' && parsed.screen === 'window_free') {
-        replaceAppRoute('/review');
-        setScreen('dread');
+      if (resolution.type === 'show_leave_interview_guard') {
+        trackEvent('step_back', { source: 'hardware', from: current, to: 'leave_guard' });
+        pushAppRoute('/interview');
+        setLeaveInterviewConfirm(true);
         return;
       }
 
-      switch (parsed.screen) {
-        case 'landing':
-          setLeaveInterviewConfirm(false);
-          setScreen('landing');
-          break;
-        case 'geo_info':
-        case 'geo_tool':
-          setLeaveInterviewConfirm(false);
-          if (parsed.geoPath) {
-            setGeoPath(parsed.geoPath);
-            setScreen(parsed.screen);
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'intake': {
-          const targetStep = parsed.intakeStep ?? 1;
-          if (targetStep === 1 || intakeDraftExistsRef.current || intakeRef.current) {
-            setIntakeStep(targetStep);
-            setScreen('intake');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
+      if (resolution.type === 'navigate') {
+        audioPlayer.stopActive();
+        setLeaveInterviewConfirm(false);
+        trackEvent('step_back', {
+          source: 'hardware',
+          from: current === 'intake' ? `intake_${intakeStepRef.current}` : current,
+          to:
+            resolution.screen === 'intake'
+              ? `intake_${resolution.intakeStep ?? 1}`
+              : resolution.screen,
+        });
+        const nextPath = getPathForScreen(resolution.screen, {
+          intakeStep: resolution.intakeStep,
+          hasEmail: Boolean(emailRef.current),
+        });
+        replaceAppRoute(nextPath);
+        if (resolution.screen === 'intake' && resolution.intakeStep) {
+          setIntakeStep(resolution.intakeStep);
         }
-        case 'dread':
-          if (intakeRef.current) {
-            setScreen('dread');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'in_app_gate':
-          if (intakeRef.current) {
-            setScreen('in_app_gate');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'window_free':
-          if (verdictReachedRef.current && intakeRef.current) {
-            replaceAppRoute('/verdict');
-            setScreen('verdict');
-          } else if (paidStateRef.current) {
-            setScreen('window_paid');
-          } else if (intakeRef.current) {
-            setScreen('window_free');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'verdict':
-        case 'checkout':
-          if (intakeRef.current && verdictReachedRef.current) {
-            setScreen(parsed.screen);
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'corrections':
-          if (activeVerdictRef.current && intakeRef.current) {
-            setScreen('corrections');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'reality_check':
-          if (activeVerdictRef.current && intakeRef.current) {
-            setScreen('reality_check');
-          } else {
-            replaceAppRoute('/');
-            setScreen('landing');
-          }
-          break;
-        case 'signin':
-          setScreen(emailRef.current ? 'dashboard' : 'signin');
-          break;
-        case 'dashboard':
-          setScreen(emailRef.current ? 'dashboard' : 'signin');
-          break;
-        case 'admin':
-          setLeaveInterviewConfirm(false);
-          setScreen('admin');
-          break;
-        default:
-          replaceAppRoute('/');
-          setScreen('landing');
+        setScreen(resolution.screen);
+        if (resolution.rearmGuard) {
+          armHistoryGuard(true);
+        } else {
+          backGuardArmedRef.current = false;
+        }
+        return;
+      }
+
+      if (resolution.type === 'exit_to_landing') {
+        audioPlayer.stopActive();
+        setLeaveInterviewConfirm(false);
+        trackEvent('step_back', { source: 'hardware', from: current, to: 'landing' });
+        if (resolution.clearUntouched) {
+          resetFreeFunnel();
+          setIntake(null);
+          setIntakePartial({});
+          setIntakeStep(1);
+          intakeDraftExistsRef.current = false;
+        }
+        replaceAppRoute('/');
+        setScreen('landing');
+        backGuardArmedRef.current = false;
+        return;
+      }
+
+      // Allow default exit when on landing
+      const parsed = parseAppRoute(window.location.pathname);
+      if (parsed.screen === 'geo_info' || parsed.screen === 'geo_tool') {
+        setGeoPath(parsed.geoPath ?? null);
+        setScreen(parsed.screen);
       }
     };
 
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [audioPlayer, armHistoryGuard]);
 
   // Initial mount async tasks: geo pricing, payment verification/tab-kill recovery, magic link, active paid session
   useEffect(() => {
@@ -702,8 +710,17 @@ export function App() {
             }
           }
         })
-        .catch(() => {
-          // Ignore invalid/expired session.
+        .catch((err) => {
+          if (isSessionNotFoundError(err)) {
+            clearActiveSession();
+            clearPendingPayment();
+            clearTelemetrySession();
+            setActiveSessionId(null);
+            trackEvent('session_expired_reset', { where: 'boot_fetch_session' });
+            setSessionResetNotice('Your previous session expired. Tap below to start fresh.');
+            replaceAppRoute('/');
+            setScreen('landing');
+          }
         });
     }
   }, [boot, updateInputMode]);
@@ -711,6 +728,7 @@ export function App() {
   const handleStartOver = useCallback(() => {
     resetFreeFunnel();
     clearPendingPayment();
+    clearTelemetrySession();
     setIntake(null);
     setIntakePartial({});
     setIntakeStep(1);
@@ -725,6 +743,7 @@ export function App() {
     setLeaveInterviewConfirm(false);
     pushedCheckoutRef.current = false;
     intakeDraftExistsRef.current = false;
+    backGuardArmedRef.current = false;
     setFreeRunId((prev) => prev + 1);
     navigate('landing', { replace: true });
   }, [navigate]);
@@ -732,7 +751,7 @@ export function App() {
   const handleIntakeStepChange = useCallback(
     (nextStep: number) => {
       intakeDraftExistsRef.current = true;
-      navigate('intake', { intakeStep: nextStep });
+      navigate('intake', { intakeStep: nextStep, replace: true });
     },
     [navigate],
   );
@@ -766,9 +785,21 @@ export function App() {
         cutOff: null,
         verdictReached: false,
       });
+      trackEvent(
+        'intake_completed',
+        {
+          visaType: enriched.visaType,
+          priorRefusal: enriched.priorRefusal,
+          sponsor: enriched.sponsor,
+          appointmentWindow: enriched.appointmentWindow,
+          moneyStakes: enriched.moneyStakes,
+        },
+        { screen: 'dread', flushNow: true },
+      );
+      armHistoryGuard();
       navigate('dread');
     },
-    [geo, navigate],
+    [geo, navigate, armHistoryGuard],
   );
 
   const handleFreeProgressChange = useCallback(
@@ -780,6 +811,15 @@ export function App() {
         cutOff: null,
         verdictReached: false,
       });
+      if (turns.length > 0) {
+        const last = turns[turns.length - 1];
+        trackEvent('free_turn_completed', {
+          turn: last.turnNumber,
+          inputMode: last.inputMode,
+          wordCount: last.wordCount,
+          hesitationSeconds: last.hesitationSeconds,
+        });
+      }
       setFreeTurns(turns);
       setFreeTurn(nextTurn);
     },
@@ -797,6 +837,11 @@ export function App() {
         cutOff: decision,
         verdictReached: true,
       });
+      trackEvent(
+        'reached_verdict',
+        { reason: decision.reason, turnCount: turns.length },
+        { screen: 'verdict', flushNow: true },
+      );
       navigate('verdict', { replace: true });
     },
     [navigate],
@@ -837,8 +882,19 @@ export function App() {
           officerMode: 'standard',
         });
         setIsFirstTrial(true);
+        trackEvent('entered_paid_q4', { sessionId: res.sessionId, inputMode }, { sessionId: res.sessionId, flushNow: true });
         navigate('window_paid', { replace: true });
       } catch (err) {
+        if (isSessionNotFoundError(err)) {
+          clearActiveSession();
+          clearPendingPayment();
+          clearTelemetrySession();
+          setActiveSessionId(null);
+          trackEvent('session_expired_reset', { where: 'resume_q4' });
+          setSessionResetNotice('Your previous session expired. Tap below to start fresh.');
+          navigate('landing', { replace: true });
+          return;
+        }
         setResumeError(
           err instanceof Error
             ? err.message
@@ -858,6 +914,11 @@ export function App() {
       setPendingPaidResume(null);
       setActiveVerdict(verdict);
       setActiveSessionId(sessionId);
+      trackEvent(
+        'completed_paid_interview',
+        { score: verdict.readiness_score, verdict: verdict.verdict_status },
+        { sessionId, screen: 'corrections', flushNow: true },
+      );
       navigate('corrections', { replace: true });
     },
     [navigate],
@@ -972,13 +1033,35 @@ export function App() {
 
   if (screen === 'landing') {
     return (
-      <LandingPage
-        hasReturningEmail={Boolean(email)}
-        onStart={() => navigate('intake', { intakeStep: 1 })}
-        onOpenDashboard={() =>
-          navigate(email ? 'dashboard' : 'signin', { hasEmail: Boolean(email) })
-        }
-      />
+      <>
+        {sessionResetNotice && (
+          <div className="fixed inset-x-0 top-3 z-50 flex justify-center px-4">
+            <div className="flex max-w-md items-center gap-3 rounded-xl border border-amber-500/35 bg-[#101013]/95 px-3.5 py-2.5 text-[12.5px] text-amber-200 shadow-lg backdrop-blur-md">
+              <span>{sessionResetNotice}</span>
+              <button
+                type="button"
+                onClick={() => setSessionResetNotice(null)}
+                className="shrink-0 font-semibold text-white/80 hover:text-white"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        )}
+        <LandingPage
+          hasReturningEmail={Boolean(email)}
+          onStart={() => {
+            setSessionResetNotice(null);
+            markGuardEntry();
+            trackEvent('started_intake', {}, { screen: 'intake', flushNow: true });
+            navigate('intake', { intakeStep: 1 });
+          }}
+          onOpenDashboard={() => {
+            markGuardEntry();
+            navigate(email ? 'dashboard' : 'signin', { hasEmail: Boolean(email) });
+          }}
+        />
+      </>
     );
   }
 
@@ -989,7 +1072,18 @@ export function App() {
         initialIntake={intakePartial}
         onStepChange={handleIntakeStepChange}
         onComplete={handleIntakeComplete}
-        onExit={() => navigate('landing')}
+        onExit={() => {
+          audioPlayer.stopActive();
+          if (freeTurnsRef.current.length === 0 && !verdictReachedRef.current) {
+            resetFreeFunnel();
+            setIntake(null);
+            setIntakePartial({});
+            setIntakeStep(1);
+            intakeDraftExistsRef.current = false;
+          }
+          backGuardArmedRef.current = false;
+          navigate('landing', { replace: true });
+        }}
         onStartOver={handleStartOver}
       />
     );
@@ -1001,20 +1095,27 @@ export function App() {
         intake={intake}
         skipScan={verdictReached}
         hasSavedVerdict={verdictReached && Boolean(cutOff)}
-        onBack={() => navigate('intake', { intakeStep: 6 })}
+        onBack={() => {
+          audioPlayer.stopActive();
+          trackEvent('step_back', { source: 'ui', from: 'review', to: 'intake_6' });
+          navigate('intake', { intakeStep: 6, replace: true });
+        }}
         onViewVerdict={() => navigate('verdict')}
         onMicBlocked={(info) => {
           setMicGateInfo(info);
+          trackEvent('mic_blocked', { isInApp: info.isInApp, appName: info.appName }, { flushNow: true });
           navigate('in_app_gate');
         }}
         onEnterVoice={() => {
           updateInputMode('voice');
           setNeedsFreeResumeTap(false);
+          trackEvent('entered_interview', { inputMode: 'voice' }, { screen: 'window_free', flushNow: true });
           navigate('window_free');
         }}
         onEnterSilent={() => {
           updateInputMode('silent');
           setNeedsFreeResumeTap(false);
+          trackEvent('entered_interview', { inputMode: 'silent' }, { screen: 'window_free', flushNow: true });
           navigate('window_free');
         }}
       />
@@ -1199,15 +1300,12 @@ export function App() {
               onCheckoutOpenChange={(open) => {
                 if (open) {
                   pushedCheckoutRef.current = true;
+                  markGuardEntry();
                   navigate('checkout');
                 } else {
                   setPendingCheckError(null);
-                  if (pushedCheckoutRef.current) {
-                    pushedCheckoutRef.current = false;
-                    window.history.back();
-                  } else {
-                    navigate('verdict', { replace: true });
-                  }
+                  pushedCheckoutRef.current = false;
+                  navigate('verdict', { replace: true });
                 }
               }}
               onCancelPending={() => {

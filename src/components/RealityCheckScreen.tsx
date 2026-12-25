@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import {
   MONEY_STAKES_LABEL,
@@ -14,6 +14,7 @@ import {
   getRefCode,
   savePendingPayment,
 } from '../lib/storage';
+import { trackEvent } from '../lib/telemetry';
 
 declare global {
   interface Window {
@@ -57,6 +58,26 @@ export function RealityCheckScreen({
   const [error, setError] = useState<string | null>(null);
   const [pendingRef, setPendingRef] = useState<string | null>(null);
 
+  useEffect(() => {
+    trackEvent('viewed_reality_check', { score: verdict.readiness_score, isStrong: verdict.readiness_score >= 75 });
+    const onCloseOverlay = () => {
+      document.documentElement.removeAttribute('data-checkout-open');
+      setBusy(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        onCloseOverlay();
+      }
+    };
+    window.addEventListener('vt:close-checkout-overlay', onCloseOverlay);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('vt:close-checkout-overlay', onCloseOverlay);
+      window.removeEventListener('pageshow', onPageShow);
+      document.documentElement.removeAttribute('data-checkout-open');
+    };
+  }, [verdict.readiness_score]);
+
   const moneyStakesLabel =
     intake.visaType === 'b1b2' && intake.moneyStakes === '535'
       ? '$500+'
@@ -74,8 +95,14 @@ export function RealityCheckScreen({
     try {
       const verified = await verifyPayment(reference);
       if (verified.verified) {
+        document.documentElement.removeAttribute('data-checkout-open');
         clearPendingPayment();
         setPendingRef(null);
+        trackEvent(
+          'payment_verified',
+          { plan: 'step2_full_training', currency, email: verified.user.email || email, reference },
+          { sessionId: sessionId ?? verified.sessionId, flushNow: true },
+        );
         onUpgraded(verified.user.email || email);
       } else {
         setError('Payment verification is still pending. Try again in a moment.');
@@ -114,12 +141,16 @@ export function RealityCheckScreen({
         plan: 'step2_full_training',
       });
 
+      trackEvent('payment_init', { plan: 'step2_full_training', provider: init.provider, currency, reference: init.reference }, { flushNow: true });
+
       if (init.provider === 'korapay' && init.checkoutUrl) {
+        document.documentElement.setAttribute('data-checkout-open', 'true');
         window.location.href = init.checkoutUrl;
         return;
       }
 
       if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
+        document.documentElement.setAttribute('data-checkout-open', 'true');
         const handler = window.PaystackPop.setup({
           key: init.paystackPublicKey,
           email: init.email,
@@ -127,9 +158,12 @@ export function RealityCheckScreen({
           currency: init.currency,
           ref: init.reference,
           callback: (resp) => {
+            document.documentElement.removeAttribute('data-checkout-open');
             void runVerify(resp.reference || init.reference);
           },
           onClose: () => {
+            document.documentElement.removeAttribute('data-checkout-open');
+            trackEvent('closed_checkout', { provider: 'paystack', plan: 'step2_full_training' });
             setBusy(false);
           },
         });

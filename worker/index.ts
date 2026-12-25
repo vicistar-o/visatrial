@@ -16,6 +16,7 @@ import { geoRoutes } from './routes/geo';
 import { interviewRoutes } from './routes/interview';
 import { leadsRoutes } from './routes/leads';
 import { paymentRoutes } from './routes/payments';
+import { telemetryRoutes } from './routes/telemetry';
 
 const app = new Hono<{ Bindings: RuntimeEnv }>();
 
@@ -23,7 +24,7 @@ app.use(
   '/api/*',
   cors({
     origin: (origin) => origin || '*',
-    allowMethods: ['GET', 'POST', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature', 'X-Korapay-Signature', 'X-Admin-Password'],
     maxAge: 86400,
   })
@@ -80,6 +81,7 @@ app.get('/api/health', async (c) => {
 });
 
 app.route('/api/admin', adminRoutes);
+app.route('/api/telemetry', telemetryRoutes);
 app.route('/api/geo', geoRoutes);
 app.route('/api/leads', leadsRoutes);
 app.route('/api/payments', paymentRoutes);

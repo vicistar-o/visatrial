@@ -7,11 +7,132 @@ export type AiModelTier = 'free' | 'paid';
 export type AdminSessionFilter = 'all' | 'free' | 'paid' | 'active' | 'completed';
 export type AdminPaymentStatusFilter = 'all' | 'paid' | 'pending' | 'failed';
 export type AdminReferralStatusFilter = 'all' | 'pending' | 'paid';
-export type AdminExportType = 'users' | 'payments' | 'leads' | 'referrals' | 'sessions';
+export type AdminExportType = 'users' | 'payments' | 'leads' | 'referrals' | 'sessions' | 'telemetry';
+export type AdminTag = 'none' | 'vip' | 'follow_up' | 'contacted' | 'flagged' | 'closed';
+export type AdminPeopleFilter = 'all' | 'paid' | 'leads' | 'reached_checkout' | 'flagged' | 'incomplete';
+export type AdminPeopleSort = 'newest' | 'furthest' | 'highest_score' | 'highest_paid';
+
+export interface AdminFunnelItem {
+  key: string;
+  label: string;
+  shortLabel: string;
+  count: number;
+  pctOfLanding: number;
+  dropFromPrev: number;
+  dropPctFromPrev: number;
+  isBiggestDrop: boolean;
+}
+
+export interface AdminBiggestDrop {
+  fromLabel: string;
+  toLabel: string;
+  dropCount: number;
+  dropPct: number;
+}
+
+export interface AdminPersonStatus {
+  label: string;
+  tone: 'emerald' | 'amber' | 'red' | 'zinc';
+}
+
+export interface AdminRecentPerson {
+  key: string;
+  displayName: string;
+  email: string | null;
+  country: string | null;
+  deviceSummary: string | null;
+  referrerSource: string | null;
+  furthestStage: string;
+  tag: string;
+  status: AdminPersonStatus;
+  updatedAt: string;
+}
+
+export interface AdminPersonRow {
+  key: string;
+  shortRef: string;
+  displayName: string;
+  email: string | null;
+  tag: string;
+  adminNote: string | null;
+  country: string | null;
+  deviceSummary: string | null;
+  referrerSource: string | null;
+  furthestStage: string;
+  furthestRank: number;
+  visaBadge: string | null;
+  riskFlag: string | null;
+  score: number | null;
+  hasPaid: boolean;
+  hasPendingPayment: boolean;
+  hasLeadEmail: boolean;
+  paidUsd: number;
+  paidNgn: number;
+  creditsRemaining: number;
+  sessionsCount: number;
+  status: AdminPersonStatus;
+  summary: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface AdminStoryMilestone {
+  key: string;
+  label: string;
+  state: 'reached' | 'stopped' | 'unreached';
+}
+
+export interface AdminStoryEvent {
+  eventId: string;
+  title: string;
+  detail: string | null;
+  timeLabel: string;
+  gapLabel: string | null;
+  tone: 'emerald' | 'amber' | 'red' | 'zinc';
+}
+
+export interface AdminRawEvent {
+  event_id: string;
+  event_name: string;
+  screen: string | null;
+  client_ts: number;
+  meta_json: string | null;
+}
+
+export interface AdminPersonDetail {
+  person: {
+    key: string;
+    shortRef: string;
+    displayName: string;
+    email: string | null;
+    tag: string;
+    adminNote: string | null;
+    country: string | null;
+    deviceSummary: string | null;
+    referrerSource: string | null;
+    furthestStage: string;
+    furthestRank: number;
+    hasPaid: boolean;
+    hasPendingPayment: boolean;
+    status: AdminPersonStatus;
+  };
+  user: AdminUser | null;
+  sessions: AdminSession[];
+  payments: AdminPayment[];
+  leads: AdminLead[];
+  events: AdminRawEvent[];
+  milestones: AdminStoryMilestone[];
+  storyEvents: AdminStoryEvent[];
+  storyHeadline: string;
+  totalTimeLabel: string;
+}
 
 export interface AdminOverviewStats {
   totalUsers: number;
   paidUsers: number;
+  totalVisitors?: number;
+  stuckCheckouts?: number;
+  pendingPayments?: number;
   totalCreditsRemaining: number;
   totalSessions: number;
   activeSessions: number;
@@ -109,6 +230,9 @@ export interface AdminReferral {
 
 export interface AdminOverviewResponse {
   stats: AdminOverviewStats;
+  funnel?: AdminFunnelItem[];
+  biggestDrop?: AdminBiggestDrop | null;
+  recentPeople?: AdminRecentPerson[];
   health: AdminHealth;
   recentPayments: AdminPayment[];
   recentSessions: AdminSession[];
@@ -218,7 +342,7 @@ async function parseAdminError(response: Response): Promise<AdminApiError> {
 async function adminRequest<T>(
   path: string,
   password: string,
-  options?: { method?: 'GET' | 'POST'; body?: Record<string, unknown> },
+  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: Record<string, unknown> },
 ): Promise<T> {
   const headers: Record<string, string> = {
     'X-Admin-Password': password,
@@ -370,6 +494,64 @@ export function updateAdminSettings(
     '/settings',
     password,
     { method: 'POST', body: { ai_model_tier: aiModelTier } },
+  );
+}
+
+export function fetchAdminPeople(
+  password: string,
+  params: { filter: AdminPeopleFilter; sort: AdminPeopleSort; q: string; limit?: number; offset?: number },
+): Promise<{ people: AdminPersonRow[]; total: number }> {
+  const query = new URLSearchParams({
+    filter: params.filter,
+    sort: params.sort,
+    q: params.q.trim(),
+    limit: String(params.limit ?? 60),
+    offset: String(params.offset ?? 0),
+  });
+  return adminRequest<{ people: AdminPersonRow[]; total: number }>(
+    `/people?${query.toString()}`,
+    password,
+  );
+}
+
+export function fetchAdminPersonDetail(
+  password: string,
+  key: string,
+): Promise<AdminPersonDetail> {
+  return adminRequest<AdminPersonDetail>(`/people/${encodeURIComponent(key)}`, password);
+}
+
+export function updateAdminPersonMeta(
+  password: string,
+  key: string,
+  payload: { tag?: AdminTag; adminNote?: string | null },
+): Promise<{ ok: true; key: string; tag: string | null; adminNote: string | null }> {
+  return adminRequest<{ ok: true; key: string; tag: string | null; adminNote: string | null }>(
+    `/people/${encodeURIComponent(key)}`,
+    password,
+    { method: 'PATCH', body: payload },
+  );
+}
+
+export function deleteAdminPerson(
+  password: string,
+  key: string,
+): Promise<{ ok: true; deleted: string }> {
+  return adminRequest<{ ok: true; deleted: string }>(
+    `/people/${encodeURIComponent(key)}`,
+    password,
+    { method: 'DELETE' },
+  );
+}
+
+export function resetAdminTestData(
+  password: string,
+  confirmation: string,
+): Promise<{ ok: true; preserved: string[]; wipedAt: string }> {
+  return adminRequest<{ ok: true; preserved: string[]; wipedAt: string }>(
+    '/reset-test-data',
+    password,
+    { method: 'POST', body: { confirmation } },
   );
 }
 

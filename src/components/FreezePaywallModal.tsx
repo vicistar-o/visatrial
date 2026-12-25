@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Loader2, Lock, Mail, Play, Square, X } from 'lucide-react';
 import {
   MONEY_STAKES_LABEL,
@@ -19,6 +19,7 @@ import {
   saveUserEmail,
 } from '../lib/storage';
 import type { EmbassyAudioPlayer } from '../lib/audioRecorder';
+import { trackEvent } from '../lib/telemetry';
 
 interface FreezePaywallModalProps {
   intake: IntakeProfile;
@@ -69,6 +70,26 @@ export function FreezePaywallModal({
   const [pendingRef, setPendingRef] = useState<string | null>(initialPendingRef);
   const [playingReplay, setPlayingReplay] = useState(false);
 
+  // Clear checkout overlay state if hardware Back asks to close an external overlay or on bfcache return
+  useEffect(() => {
+    const onCloseOverlay = () => {
+      document.documentElement.removeAttribute('data-checkout-open');
+      setBusy(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        onCloseOverlay();
+      }
+    };
+    window.addEventListener('vt:close-checkout-overlay', onCloseOverlay);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('vt:close-checkout-overlay', onCloseOverlay);
+      window.removeEventListener('pageshow', onPageShow);
+      document.documentElement.removeAttribute('data-checkout-open');
+    };
+  }, []);
+
   // Save-for-later email lead flow (only on Freeze Card)
   const [leadOpen, setLeadOpen] = useState(false);
   const [leadEmail, setLeadEmail] = useState(initialEmail);
@@ -111,6 +132,7 @@ export function FreezePaywallModal({
       return;
     }
     setPlayingReplay(true);
+    trackEvent('heard_voice_replay', { turn: diagnosis.turnNumber });
     try {
       await audioPlayer.playBlob(replayBlob, 4);
     } catch {
@@ -126,15 +148,22 @@ export function FreezePaywallModal({
     try {
       const result = await verifyPayment(reference);
       if (result.verified) {
+        document.documentElement.removeAttribute('data-checkout-open');
         const verifiedEmail = result.user.email || email.trim().toLowerCase();
         saveUserEmail(verifiedEmail);
         clearPendingPayment();
         setPendingRef(null);
+        trackEvent(
+          'payment_verified',
+          { plan: 'step1_continue', currency, email: verifiedEmail, reference },
+          { sessionId: result.sessionId, flushNow: true },
+        );
         onPaid(verifiedEmail, result.sessionId);
       } else {
         setError('Payment not confirmed yet. Tap below to check again shortly.');
       }
     } catch (err) {
+      trackEvent('checkout_error', { stage: 'verify', message: err instanceof Error ? err.message : 'unknown' });
       setError(err instanceof Error ? err.message : 'Unable to verify payment.');
     } finally {
       setBusy(false);
@@ -152,6 +181,7 @@ export function FreezePaywallModal({
     setBusy(true);
     setError(null);
     saveUserEmail(cleaned);
+    trackEvent('submitted_checkout_email', { plan: 'step1_continue', currency, email: cleaned }, { flushNow: true });
 
     try {
       const init = await initPayment({
@@ -169,13 +199,16 @@ export function FreezePaywallModal({
         email: cleaned,
         plan: 'step1_continue',
       });
+      trackEvent('payment_init', { plan: 'step1_continue', provider: init.provider, currency, reference: init.reference }, { flushNow: true });
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
+        document.documentElement.setAttribute('data-checkout-open', 'true');
         window.location.href = init.checkoutUrl;
         return;
       }
 
       if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
+        document.documentElement.setAttribute('data-checkout-open', 'true');
         const handler = window.PaystackPop.setup({
           key: init.paystackPublicKey,
           email: init.email,
@@ -183,9 +216,12 @@ export function FreezePaywallModal({
           currency: init.currency,
           ref: init.reference,
           callback: (resp) => {
+            document.documentElement.removeAttribute('data-checkout-open');
             void runVerify(resp.reference || init.reference);
           },
           onClose: () => {
+            document.documentElement.removeAttribute('data-checkout-open');
+            trackEvent('closed_checkout', { provider: 'paystack', plan: 'step1_continue' });
             setBusy(false);
           },
         });
@@ -196,6 +232,8 @@ export function FreezePaywallModal({
       // Sandbox mode: complete verification immediately so flow runs end-to-end.
       await runVerify(init.reference);
     } catch (err) {
+      document.documentElement.removeAttribute('data-checkout-open');
+      trackEvent('checkout_error', { stage: 'init', message: err instanceof Error ? err.message : 'unknown' });
       setError(err instanceof Error ? err.message : 'Checkout failed. Please try again.');
       setBusy(false);
     }
@@ -220,6 +258,7 @@ export function FreezePaywallModal({
         appointmentWindow: intake.appointmentWindow,
       });
       saveUserEmail(cleaned);
+      trackEvent('saved_lead', { email: cleaned, riskFlag: contradiction.code }, { flushNow: true });
       setLeadSaved(true);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : 'Could not save right now.');
@@ -252,6 +291,7 @@ export function FreezePaywallModal({
               disabled={busy}
               onClick={() => {
                 setError(null);
+                trackEvent('closed_checkout', { source: 'ui_x', plan: 'step1_continue' });
                 setCheckoutOpen(false);
               }}
               aria-label="Back to freeze summary"
@@ -443,7 +483,10 @@ export function FreezePaywallModal({
         <div className="mt-5">
           <button
             type="button"
-            onClick={() => setCheckoutOpen(true)}
+            onClick={() => {
+              trackEvent('opened_checkout', { currency, plan: 'step1_continue', visaType: intake.visaType }, { flushNow: true });
+              setCheckoutOpen(true);
+            }}
             className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[14.5px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98]"
           >
             <span>Survive the embassy · {priceLabel}</span>
