@@ -42,9 +42,8 @@
   npx wrangler secret put ADMIN_PASSWORD
   ```
 - [x] Add `PAYSTACK_SECRET_KEY` Cloudflare Worker secret to activate live Paystack checkout (`rk_live_` restricted key uploaded; KoraPay is switched off by default via `PAYMENT_PROVIDER = "paystack"`).
-- [ ] Configure Paystack Dashboard Webhook URL:
-  - Temporary staging: `https://visatrial.aliax.xyz/api/payments/webhooks/paystack`
-  - Final domain cutover: `https://visatrial.com/api/payments/webhooks/paystack`
+- [x] Configure Paystack Dashboard Webhook URL for staging (`WHK_4572210a`, event `charge.success`, enabled via API): `https://visatrial.aliax.xyz/api/payments/webhooks/paystack`
+- [ ] Update Paystack webhook URL after domain cutover to `visatrial.com`: `https://visatrial.com/api/payments/webhooks/paystack`
 - [ ] *(Optional hardening)* Add `PAYSTACK_WEBHOOK_SECRET` (`whsec_...` from Paystack Dashboard → Developers → API Configuration) for local HMAC verification of modern `Paystack-Signature` headers. Until then, webhooks authenticated with the `rk_live_` key automatically verify server-to-server against Paystack's live `/transaction/verify/:reference` API before granting.
   ```powershell
   npx wrangler secret put PAYSTACK_WEBHOOK_SECRET
