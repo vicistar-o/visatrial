@@ -63,6 +63,8 @@
   "vars": {
     "APP_URL": "https://visatrial.aliax.xyz",
     "SUPPORT_EMAIL": "support@visatrial.com",
-    "PAYMENT_MODE": "sandbox"
+    "PAYMENT_MODE": "live",
+    "PAYMENT_PROVIDER": "paystack",
+    "PAYSTACK_ACCOUNT_COUNTRY": "NG"
   }
 }

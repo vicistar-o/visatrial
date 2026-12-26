@@ -599,9 +599,11 @@ describe('adminRoutes', () => {
     });
     expect(body.health.hasDeepgram).toBe(true);
     expect(body.health.hasOpenRouter).toBe(true);
+    expect(body.health.hasPaystack).toBe(false);
     expect(body.health.hasKorapay).toBe(true);
     expect(body.health.hasAI).toBe(true);
-    expect(body.health.paymentMode).toBe('live');
+    expect(body.health.activeGateway).toBe('sandbox');
+    expect(body.health.paymentMode).toBe('sandbox');
     expect(body.health.aiModelTier).toBe('free');
     expect(body.recentPayments).toHaveLength(3);
     expect(body.recentPayments[0]).not.toHaveProperty('raw_payload');

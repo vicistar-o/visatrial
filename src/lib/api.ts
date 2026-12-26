@@ -1,4 +1,5 @@
 import type {
+  ChannelMode,
   CurrencyCode,
   DashboardData,
   FreeTurnResult,
@@ -88,6 +89,7 @@ export function initPayment(payload: {
   email: string;
   plan: PlanType;
   currency: CurrencyCode;
+  channelMode?: ChannelMode;
   anonymousSessionId: string;
   intake: IntakeProfile;
   refCode?: string | null;

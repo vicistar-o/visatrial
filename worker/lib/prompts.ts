@@ -51,12 +51,16 @@ export interface VerdictReport {
 
 export type RuntimeEnv = Omit<Env, 'PAYMENT_MODE' | 'DEEPGRAM_API_KEY'> & {
   PAYMENT_MODE: string;
+  PAYMENT_PROVIDER?: string;
+  PAYSTACK_ACCOUNT_COUNTRY?: string;
+  PAYSTACK_SUPPORTED_CURRENCIES?: string;
   DEEPGRAM_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
   KORAPAY_SECRET_KEY?: string;
   PAYSTACK_SECRET_KEY?: string;
+  PAYSTACK_WEBHOOK_SECRET?: string;
   PAYSTACK_PUBLIC_KEY?: string;
   POLAR_ACCESS_TOKEN?: string;
   RESEND_API_KEY?: string;

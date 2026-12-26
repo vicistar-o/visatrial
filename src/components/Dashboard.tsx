@@ -18,6 +18,7 @@ import {
 import {
   OFFICER_MODE_LABEL,
   VISA_TYPE_LABEL,
+  type ChannelMode,
   type CurrencyCode,
   type DashboardData,
   type GeoPricing,
@@ -34,6 +35,7 @@ import {
   startFullInterview,
   verifyPayment,
 } from '../lib/api';
+import { launchPaystackCheckout } from '../lib/paystack';
 import {
   clearPendingPayment,
   clearUserEmail,
@@ -273,7 +275,7 @@ export function Dashboard({
     }
   };
 
-  const handleBuyBundle = async () => {
+  const handleBuyBundle = async (channelMode: ChannelMode = 'native') => {
     const userEmail = dashboard?.user.email || email;
     if (!userEmail) return;
     setBuying(true);
@@ -283,6 +285,7 @@ export function Dashboard({
         email: userEmail,
         plan: 'step2_full_training',
         currency,
+        channelMode,
         anonymousSessionId: getOrCreateAnonymousSessionId(),
         intake: effectiveIntake,
         refCode: getRefCode() ?? undefined,
@@ -295,30 +298,33 @@ export function Dashboard({
       });
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
+        document.documentElement.setAttribute('data-checkout-open', 'true');
         window.location.href = init.checkoutUrl;
         return;
       }
 
-      if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
-        const handler = window.PaystackPop.setup({
-          key: init.paystackPublicKey,
-          email: init.email,
-          amount: init.amountMinor,
-          currency: init.currency,
-          ref: init.reference,
-          callback: (resp) => {
-            void runVerify(resp.reference || init.reference);
+      if (init.provider === 'paystack') {
+        await launchPaystackCheckout({
+          accessCode: init.accessCode,
+          checkoutUrl: init.checkoutUrl,
+          reference: init.reference,
+          onSuccess: (ref) => {
+            void runVerify(ref || init.reference);
           },
-          onClose: () => {
+          onCancel: () => {
+            setBuying(false);
+          },
+          onError: (msg) => {
+            setError(msg);
             setBuying(false);
           },
         });
-        handler.openIframe();
         return;
       }
 
       await runVerify(init.reference);
     } catch (err) {
+      document.documentElement.removeAttribute('data-checkout-open');
       setError(err instanceof Error ? err.message : 'Checkout failed.');
       setBuying(false);
     }
@@ -662,7 +668,7 @@ export function Dashboard({
                   <button
                     type="button"
                     disabled={buying}
-                    onClick={handleBuyBundle}
+                    onClick={() => void handleBuyBundle('native')}
                     className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-[14.5px] font-semibold whitespace-nowrap text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
                   >
                     {buying ? (
@@ -677,6 +683,16 @@ export function Dashboard({
                       </>
                     )}
                   </button>
+                  {currency === 'NGN' && (
+                    <button
+                      type="button"
+                      disabled={buying}
+                      onClick={() => void handleBuyBundle('all')}
+                      className="block w-full text-center text-[11.5px] text-[#71717A] transition-colors hover:text-[#D4D4D8] disabled:opacity-40"
+                    >
+                      {geo?.allMethodsToggleLabel || 'Prefer card or USSD? Pay with all methods'}
+                    </button>
+                  )}
                   {geo?.paymentMode === 'sandbox' && (
                     <p className="text-center font-mono text-[10px] text-amber-400/75">
                       Sandbox checkout enabled

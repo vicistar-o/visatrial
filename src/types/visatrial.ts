@@ -22,6 +22,8 @@ export type PlanType = 'step1_continue' | 'step2_full_training';
 
 export type CurrencyCode = 'USD' | 'NGN';
 
+export type ChannelMode = 'native' | 'all';
+
 export type FreeAudioClipId =
   | 'q1_f1'
   | 'q1_b1b2'
@@ -139,7 +141,12 @@ export interface GeoPricing {
     step2: { usd: number; ngn: number };
   };
   paymentMode: 'live' | 'sandbox';
+  activeGateway?: 'paystack' | 'korapay' | 'sandbox';
   paystackPublicKey: string | null;
+  paymentMethodLabel?: string;
+  nativeChannelHint?: string;
+  supportsAllMethodsToggle?: boolean;
+  allMethodsToggleLabel?: string;
 }
 
 export interface PaymentInitResponse {
@@ -149,9 +156,14 @@ export interface PaymentInitResponse {
   amount: number;
   amountMinor: number;
   currency: CurrencyCode;
+  requestedCurrency?: CurrencyCode;
+  currencyFallback?: boolean;
   plan: PlanType;
   sessionId: string;
+  accessCode?: string | null;
   checkoutUrl?: string | null;
+  channels?: string[] | null;
+  channelMode?: ChannelMode;
   paystackPublicKey: string | null;
 }
 

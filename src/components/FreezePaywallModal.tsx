@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Loader2, Lock, Mail, Play, Square, X } from 'lucide-react';
 import {
   MONEY_STAKES_LABEL,
+  type ChannelMode,
   type CurrencyCode,
   type FreeTurnResult,
   type GeoPricing,
@@ -10,6 +11,7 @@ import {
 import { evaluateContradictions } from '../lib/contradictions';
 import { diagnoseFreezeTurn } from '../lib/routing';
 import { initPayment, submitLead, verifyPayment } from '../lib/api';
+import { launchPaystackCheckout } from '../lib/paystack';
 import {
   clearPendingPayment,
   getOrCreateAnonymousSessionId,
@@ -170,8 +172,7 @@ export function FreezePaywallModal({
     }
   };
 
-  const handlePay = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const startCheckout = async (channelMode: ChannelMode = 'native') => {
     const cleaned = email.trim().toLowerCase();
     if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       setError('Enter a valid email address so your transcript and report are saved.');
@@ -181,13 +182,18 @@ export function FreezePaywallModal({
     setBusy(true);
     setError(null);
     saveUserEmail(cleaned);
-    trackEvent('submitted_checkout_email', { plan: 'step1_continue', currency, email: cleaned }, { flushNow: true });
+    trackEvent(
+      'submitted_checkout_email',
+      { plan: 'step1_continue', currency, channelMode, email: cleaned },
+      { flushNow: true },
+    );
 
     try {
       const init = await initPayment({
         email: cleaned,
         plan: 'step1_continue',
         currency,
+        channelMode,
         anonymousSessionId: getOrCreateAnonymousSessionId(),
         intake,
         refCode: getRefCode() ?? undefined,
@@ -199,7 +205,11 @@ export function FreezePaywallModal({
         email: cleaned,
         plan: 'step1_continue',
       });
-      trackEvent('payment_init', { plan: 'step1_continue', provider: init.provider, currency, reference: init.reference }, { flushNow: true });
+      trackEvent(
+        'payment_init',
+        { plan: 'step1_continue', provider: init.provider, currency: init.currency, channelMode, reference: init.reference },
+        { flushNow: true },
+      );
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
         document.documentElement.setAttribute('data-checkout-open', 'true');
@@ -207,25 +217,24 @@ export function FreezePaywallModal({
         return;
       }
 
-      if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
-        document.documentElement.setAttribute('data-checkout-open', 'true');
-        const handler = window.PaystackPop.setup({
-          key: init.paystackPublicKey,
-          email: init.email,
-          amount: init.amountMinor,
-          currency: init.currency,
-          ref: init.reference,
-          callback: (resp) => {
-            document.documentElement.removeAttribute('data-checkout-open');
-            void runVerify(resp.reference || init.reference);
+      if (init.provider === 'paystack') {
+        await launchPaystackCheckout({
+          accessCode: init.accessCode,
+          checkoutUrl: init.checkoutUrl,
+          reference: init.reference,
+          onSuccess: (ref) => {
+            void runVerify(ref || init.reference);
           },
-          onClose: () => {
-            document.documentElement.removeAttribute('data-checkout-open');
+          onCancel: () => {
             trackEvent('closed_checkout', { provider: 'paystack', plan: 'step1_continue' });
             setBusy(false);
           },
+          onError: (msg) => {
+            trackEvent('checkout_error', { stage: 'paystack_popup', message: msg });
+            setError(msg);
+            setBusy(false);
+          },
         });
-        handler.openIframe();
         return;
       }
 
@@ -237,6 +246,11 @@ export function FreezePaywallModal({
       setError(err instanceof Error ? err.message : 'Checkout failed. Please try again.');
       setBusy(false);
     }
+  };
+
+  const handlePay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await startCheckout('native');
   };
 
   const handleLeadSubmit = async (e: React.FormEvent) => {
@@ -348,7 +362,11 @@ export function FreezePaywallModal({
 
             <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[12px] text-[#8E8E93]">
               <Lock className="h-3 w-3 text-[#71717A]" />
-              <span>One-time · Secure checkout · Instant unlock</span>
+              <span>
+                {currency === 'NGN'
+                  ? 'Instant bank transfer · One-time · Instant unlock'
+                  : 'Card, Apple Pay & Google Pay · One-time · Instant unlock'}
+              </span>
             </div>
 
             <p className="text-center text-[11px] leading-relaxed text-[#636366]">
@@ -413,8 +431,18 @@ export function FreezePaywallModal({
             )}
           </form>
 
-          {/* Subtle VPN currency switcher at the very bottom */}
-          <div className="mt-5 border-t border-white/[0.06] pt-3.5 text-center">
+          {/* Subtle alternate-method & VPN currency links at the very bottom */}
+          <div className="mt-5 space-y-2 border-t border-white/[0.06] pt-3.5 text-center">
+            {currency === 'NGN' && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void startCheckout('all')}
+                className="block w-full text-[11.5px] text-[#8E8E93] transition-colors hover:text-white disabled:opacity-40"
+              >
+                {geo?.allMethodsToggleLabel || 'Prefer card or USSD? Pay with all methods'}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}

@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { getAiModelTier } from './lib/ai';
+import { resolveActiveGateway, resolvePaymentMode } from './lib/paystackChannels';
 import {
   DEFAULT_APP_URL,
   GEO_SSR_PATHS,
@@ -25,7 +26,14 @@ app.use(
   cors({
     origin: (origin) => origin || '*',
     allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Paystack-Signature', 'X-Korapay-Signature', 'X-Admin-Password'],
+    allowHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Paystack-Signature',
+      'X-Paystack-Signature',
+      'X-Korapay-Signature',
+      'X-Admin-Password',
+    ],
     maxAge: 86400,
   })
 );
@@ -59,12 +67,8 @@ app.onError((err, c) => {
 });
 
 app.get('/api/health', async (c) => {
-  const paymentMode =
-    c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY
-      ? 'live'
-      : c.env.PAYMENT_MODE === 'live'
-        ? 'live'
-        : 'sandbox';
+  const activeGateway = resolveActiveGateway(c.env);
+  const paymentMode = resolvePaymentMode(c.env);
   const aiModelTier = await getAiModelTier(c.env);
 
   return c.json({
@@ -73,9 +77,11 @@ app.get('/api/health', async (c) => {
     timestamp: new Date().toISOString(),
     hasDeepgram: Boolean(c.env.DEEPGRAM_API_KEY),
     hasOpenRouter: Boolean(c.env.OPENROUTER_API_KEY),
+    hasPaystack: Boolean(c.env.PAYSTACK_SECRET_KEY),
     hasKorapay: Boolean(c.env.KORAPAY_SECRET_KEY),
     hasAI: Boolean(c.env.AI),
     aiModelTier,
+    activeGateway,
     paymentMode,
   });
 });

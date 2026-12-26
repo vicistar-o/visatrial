@@ -6,6 +6,16 @@ import {
   hmacSha512Hex,
   timingSafeEqual,
 } from '../lib/crypto';
+import {
+  buildPaystackInitAttempts,
+  isPaystackChannelError,
+  isPaystackCurrencyError,
+  isPaystackDuplicateRefError,
+  normalizeCountryCode,
+  resolveActiveGateway,
+  type ChannelMode,
+  type PaystackChannel,
+} from '../lib/paystackChannels';
 import type { IntakePayload, RuntimeEnv } from '../lib/prompts';
 
 type PlanType = 'step1_continue' | 'step2_full_training';
@@ -42,11 +52,23 @@ interface PaymentInitBody {
   email?: string;
   plan?: PlanType;
   currency?: CurrencyCode;
+  channelMode?: ChannelMode;
   anonymousSessionId?: string;
   intake?: IntakePayload;
   refCode?: string;
   sessionId?: string;
   riskFlag?: string;
+}
+
+interface PaystackInitResponse {
+  status?: boolean;
+  message?: string;
+  code?: string;
+  data?: {
+    authorization_url?: string;
+    access_code?: string;
+    reference?: string;
+  };
 }
 
 interface PaystackVerifyResponse {
@@ -366,6 +388,10 @@ paymentRoutes.post('/init', async (c) => {
 
   const plan: PlanType = body.plan === 'step2_full_training' ? 'step2_full_training' : 'step1_continue';
   const currency: CurrencyCode = body.currency === 'NGN' ? 'NGN' : 'USD';
+  const channelMode: ChannelMode = body.channelMode === 'all' ? 'all' : 'native';
+  const cfCountry = (c.req.raw as Request & { cf?: { country?: string } }).cf?.country;
+  const headerCountry = c.req.header('CF-IPCountry');
+  const visitorCountry = normalizeCountryCode(cfCountry || headerCountry || body.intake?.country);
   const price = PLAN_PRICING[plan][currency];
   const anonymousSessionId =
     typeof body.anonymousSessionId === 'string' && body.anonymousSessionId.trim()
@@ -407,20 +433,186 @@ paymentRoutes.post('/init', async (c) => {
       .run();
   }
 
-  const useKorapay = Boolean(c.env.KORAPAY_SECRET_KEY);
-  const usePaystack = !useKorapay && Boolean(c.env.PAYSTACK_SECRET_KEY && currency === 'NGN');
-  const provider: 'korapay' | 'paystack' | 'sandbox' = useKorapay
-    ? 'korapay'
-    : usePaystack
-      ? 'paystack'
-      : 'sandbox';
-  const reference = `vt_${plan === 'step1_continue' ? 's1' : 's2'}_${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`;
+  const provider = resolveActiveGateway(c.env);
+  const makeReference = () =>
+    `vt_${plan === 'step1_continue' ? 's1' : 's2'}_${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`;
+  let reference = makeReference();
 
   let effectiveCurrency: CurrencyCode = currency;
   let effectivePrice = price;
   let checkoutUrl: string | null = null;
+  let accessCode: string | null = null;
+  let usedChannels: PaystackChannel[] | null = null;
 
-  if (provider === 'korapay' && c.env.KORAPAY_SECRET_KEY) {
+  if (provider === 'paystack' && c.env.PAYSTACK_SECRET_KEY) {
+    const requestOrigin = new URL(c.req.url).origin;
+    const attempts = buildPaystackInitAttempts({
+      country: visitorCountry,
+      requestedCurrency: currency,
+      channelMode,
+      env: c.env,
+    });
+
+    const skippedCurrencies = new Set<string>();
+    let lastErrorMessage = 'Unable to initialize Paystack checkout right now. Please try again.';
+    let initialized = false;
+
+    for (const attempt of attempts) {
+      if (skippedCurrencies.has(attempt.currency)) {
+        continue;
+      }
+
+      // Current plan pricing supports USD and NGN. If a future merchant enables KES/GHS/ZAR/XOF/EGP,
+      // skip gracefully into the USD -> NGN fallback until local price tables are added.
+      if (attempt.currency !== 'USD' && attempt.currency !== 'NGN') {
+        skippedCurrencies.add(attempt.currency);
+        continue;
+      }
+
+      const attemptCurrency: CurrencyCode = attempt.currency;
+      const attemptPrice = PLAN_PRICING[plan][attemptCurrency];
+      let attemptRef = reference;
+
+      for (let dupRetry = 0; dupRetry < 2; dupRetry++) {
+        const callbackUrl = `${requestOrigin}/?payment_ref=${encodeURIComponent(attemptRef)}&plan=${encodeURIComponent(plan)}`;
+        const payload: Record<string, unknown> = {
+          email,
+          amount: attemptPrice.minor,
+          currency: attemptCurrency,
+          reference: attemptRef,
+          callback_url: callbackUrl,
+          metadata: {
+            sessionId,
+            plan,
+            email,
+            country: visitorCountry,
+            channelMode,
+            requestedCurrency: currency,
+            routeReason: attempt.reason,
+          },
+        };
+        if (attempt.channels && attempt.channels.length > 0) {
+          payload.channels = attempt.channels;
+        }
+
+        let res: Response;
+        try {
+          res = await fetch('https://api.paystack.co/transaction/initialize', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${c.env.PAYSTACK_SECRET_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(12000),
+          });
+        } catch (err) {
+          lastErrorMessage =
+            err instanceof Error ? err.message : 'Network error connecting to Paystack.';
+          console.error(
+            JSON.stringify({
+              event: 'paystack_init_network_error',
+              reason: attempt.reason,
+              message: lastErrorMessage,
+            }),
+          );
+          return c.json({ error: 'Unable to reach Paystack right now. Please try again.' }, 502);
+        }
+
+        const resBody = (await res.json().catch(() => ({}))) as PaystackInitResponse;
+
+        if (
+          res.ok &&
+          resBody.status &&
+          resBody.data?.access_code &&
+          resBody.data?.authorization_url
+        ) {
+          reference = resBody.data.reference || attemptRef;
+          accessCode = resBody.data.access_code;
+          checkoutUrl = resBody.data.authorization_url;
+          effectiveCurrency = attemptCurrency;
+          effectivePrice = attemptPrice;
+          usedChannels = attempt.channels ?? null;
+          initialized = true;
+          break;
+        }
+
+        const errMessage = resBody.message || `Paystack returned status ${res.status}`;
+        lastErrorMessage = errMessage;
+
+        if (dupRetry === 0 && isPaystackDuplicateRefError(res.status, errMessage)) {
+          attemptRef = makeReference();
+          reference = attemptRef;
+          continue;
+        }
+
+        if (isPaystackCurrencyError(res.status, errMessage, resBody.code)) {
+          skippedCurrencies.add(attemptCurrency);
+          console.warn(
+            JSON.stringify({
+              event: 'paystack_currency_fallback',
+              failedCurrency: attemptCurrency,
+              reason: attempt.reason,
+              status: res.status,
+              code: resBody.code,
+              message: errMessage,
+              country: visitorCountry,
+              plan,
+            }),
+          );
+          break;
+        }
+
+        if (isPaystackChannelError(res.status, errMessage, resBody.code)) {
+          console.warn(
+            JSON.stringify({
+              event: 'paystack_channel_fallback',
+              currency: attemptCurrency,
+              channels: attempt.channels ?? 'default',
+              reason: attempt.reason,
+              status: res.status,
+              code: resBody.code,
+              message: errMessage,
+              country: visitorCountry,
+              plan,
+            }),
+          );
+          break;
+        }
+
+        console.error(
+          JSON.stringify({
+            event: 'paystack_init_failed',
+            status: res.status,
+            message: errMessage,
+            currency: attemptCurrency,
+            channels: attempt.channels ?? 'default',
+            reason: attempt.reason,
+            plan,
+          }),
+        );
+        return c.json({ error: errMessage }, 502);
+      }
+
+      if (initialized) {
+        break;
+      }
+    }
+
+    if (!initialized) {
+      console.error(
+        JSON.stringify({
+          event: 'paystack_init_all_attempts_failed',
+          country: visitorCountry,
+          requestedCurrency: currency,
+          channelMode,
+          lastErrorMessage,
+          plan,
+        }),
+      );
+      return c.json({ error: lastErrorMessage }, 502);
+    }
+  } else if (provider === 'korapay' && c.env.KORAPAY_SECRET_KEY) {
     const requestOrigin = new URL(c.req.url).origin;
     const redirectUrl = `${requestOrigin}/?payment_ref=${encodeURIComponent(reference)}&plan=${encodeURIComponent(plan)}`;
     const notificationUrl = `${requestOrigin}/api/payments/webhooks/korapay`;
@@ -527,9 +719,14 @@ paymentRoutes.post('/init', async (c) => {
     amount: effectivePrice.major,
     amountMinor: effectivePrice.minor,
     currency: effectiveCurrency,
+    requestedCurrency: currency,
+    currencyFallback: effectiveCurrency !== currency,
     plan,
     sessionId,
+    accessCode,
     checkoutUrl,
+    channels: usedChannels,
+    channelMode,
     paystackPublicKey: provider === 'paystack' ? c.env.PAYSTACK_PUBLIC_KEY || null : null,
   });
 });
@@ -574,21 +771,109 @@ paymentRoutes.post('/webhooks/korapay', async (c) => {
   return c.json({ received: true });
 });
 
+export type PaystackSignatureStatus = 'verified' | 'invalid' | 'restricted_key_fallback';
+
+export async function verifyPaystackSignatureHeader(params: {
+  rawBody: string;
+  paystackSignature: string;
+  legacySignature: string;
+  webhookSecret?: string;
+  secretKey?: string;
+  nowSeconds?: number;
+}): Promise<PaystackSignatureStatus> {
+  const paystackSig = params.paystackSignature.trim();
+  const legacySig = params.legacySignature.trim();
+  const webhookSecret = (params.webhookSecret ?? '').trim();
+  const secretKey = (params.secretKey ?? '').trim();
+  const nowSeconds = params.nowSeconds ?? Math.floor(Date.now() / 1000);
+
+  if (!paystackSig && !legacySig) {
+    return 'invalid';
+  }
+
+  // Path A: Modern `Paystack-Signature: t=<sec>,v1=<kid>:<hmac-sha512-hex>` with whsec_ signing secret
+  if (paystackSig && webhookSecret) {
+    const parts = paystackSig.split(',').map((part) => part.trim());
+    let timestamp: number | null = null;
+    const v1Signatures: string[] = [];
+
+    for (const part of parts) {
+      if (part.startsWith('t=')) {
+        const parsed = Number.parseInt(part.slice(2), 10);
+        if (Number.isFinite(parsed)) {
+          timestamp = parsed;
+        }
+      } else if (part.startsWith('v1=')) {
+        const rawValue = part.slice(3).trim();
+        const colonIdx = rawValue.indexOf(':');
+        const hexSig = (colonIdx >= 0 ? rawValue.slice(colonIdx + 1) : rawValue)
+          .trim()
+          .toLowerCase();
+        if (hexSig.length > 0) {
+          v1Signatures.push(hexSig);
+        }
+      }
+    }
+
+    if (
+      timestamp !== null &&
+      Math.abs(nowSeconds - timestamp) <= 300 &&
+      v1Signatures.length > 0
+    ) {
+      const expected = await hmacSha512Hex(webhookSecret, `${timestamp}.${params.rawBody}`);
+      for (const candidate of v1Signatures) {
+        if (timingSafeEqual(expected, candidate)) {
+          return 'verified';
+        }
+      }
+    }
+    return 'invalid';
+  }
+
+  // Path B: Legacy `x-paystack-signature` with standard sk_ secret key or webhook secret
+  if (legacySig) {
+    const legacyKey = webhookSecret || (!secretKey.startsWith('rk_') ? secretKey : '');
+    if (legacyKey) {
+      const expectedSig = await hmacSha512Hex(legacyKey, params.rawBody);
+      if (timingSafeEqual(expectedSig, legacySig.toLowerCase())) {
+        return 'verified';
+      }
+      return 'invalid';
+    }
+  }
+
+  // Restricted API keys (`rk_live_...` / `rk_test_...`) do NOT sign webhooks.
+  // Require live server-to-server verification against Paystack's Verify API before granting.
+  if (!webhookSecret && secretKey.startsWith('rk_') && (paystackSig || legacySig)) {
+    return 'restricted_key_fallback';
+  }
+
+  return 'invalid';
+}
+
 paymentRoutes.post('/webhooks/paystack', async (c) => {
   const secretKey = c.env.PAYSTACK_SECRET_KEY;
-  if (!secretKey) {
+  const webhookSecret = c.env.PAYSTACK_WEBHOOK_SECRET;
+  if (!secretKey && !webhookSecret) {
     return c.json({ error: 'Paystack webhook secret is not configured' }, 503);
   }
 
-  const signature = c.req.header('x-paystack-signature') || '';
-  if (!signature) {
+  const paystackSignature = c.req.header('paystack-signature') || '';
+  const legacySignature = c.req.header('x-paystack-signature') || '';
+  if (!paystackSignature && !legacySignature) {
     return c.json({ error: 'Missing Paystack signature' }, 401);
   }
 
   const rawBody = await c.req.text();
-  const expectedSig = await hmacSha512Hex(secretKey, rawBody);
+  const sigStatus = await verifyPaystackSignatureHeader({
+    rawBody,
+    paystackSignature,
+    legacySignature,
+    webhookSecret,
+    secretKey,
+  });
 
-  if (!timingSafeEqual(expectedSig, signature.trim().toLowerCase())) {
+  if (sigStatus === 'invalid') {
     return c.json({ error: 'Invalid Paystack signature' }, 401);
   }
 
@@ -599,8 +884,100 @@ paymentRoutes.post('/webhooks/paystack', async (c) => {
     return c.json({ error: 'Invalid JSON payload' }, 400);
   }
 
-  if (payload.event === 'charge.success' && payload.data?.reference) {
-    await grantPaymentIdempotently(c.env.DB, payload.data.reference, payload);
+  if (
+    payload.event === 'charge.success' &&
+    payload.data?.status === 'success' &&
+    payload.data?.reference
+  ) {
+    const paymentRef = payload.data.reference.trim();
+    const payment = await c.env.DB.prepare(
+      `SELECT amount, currency FROM payments WHERE reference = ?`,
+    )
+      .bind(paymentRef)
+      .first<{ amount: number; currency: string }>();
+
+    if (!payment) {
+      return c.json({ received: true });
+    }
+
+    if (sigStatus === 'restricted_key_fallback') {
+      if (!secretKey) {
+        return c.json({ received: true, ignored: 'missing_verify_key' });
+      }
+
+      let verifyRes: Response;
+      try {
+        verifyRes = await fetch(
+          `https://api.paystack.co/transaction/verify/${encodeURIComponent(paymentRef)}`,
+          {
+            headers: { Authorization: `Bearer ${secretKey}` },
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+      } catch {
+        return c.json({ error: 'Unable to verify webhook payment right now.' }, 502);
+      }
+
+      if (!verifyRes.ok) {
+        console.warn(
+          JSON.stringify({
+            event: 'paystack_webhook_rk_verify_failed',
+            reference: paymentRef,
+            status: verifyRes.status,
+          }),
+        );
+        return c.json({ received: true, ignored: 'verify_api_error' });
+      }
+
+      const verifyData = (await verifyRes.json()) as PaystackVerifyResponse;
+      const verifiedOk =
+        verifyData.status === true &&
+        verifyData.data?.status === 'success' &&
+        typeof verifyData.data.amount === 'number' &&
+        verifyData.data.amount >= payment.amount &&
+        (!verifyData.data.currency ||
+          verifyData.data.currency.toUpperCase() === payment.currency.toUpperCase());
+
+      if (!verifiedOk) {
+        console.warn(
+          JSON.stringify({
+            event: 'paystack_webhook_rk_verify_rejected',
+            reference: paymentRef,
+            status: verifyData.data?.status,
+            expectedAmount: payment.amount,
+            receivedAmount: verifyData.data?.amount,
+            expectedCurrency: payment.currency,
+            receivedCurrency: verifyData.data?.currency,
+          }),
+        );
+        return c.json({ received: true, ignored: 'verify_rejected' });
+      }
+
+      await grantPaymentIdempotently(c.env.DB, paymentRef, verifyData);
+      return c.json({ received: true, verifiedVia: 'api' });
+    }
+
+    const amountValid =
+      typeof payload.data.amount === 'number' && payload.data.amount >= payment.amount;
+    const currencyValid =
+      !payload.data.currency ||
+      payload.data.currency.toUpperCase() === payment.currency.toUpperCase();
+
+    if (!amountValid || !currencyValid) {
+      console.warn(
+        JSON.stringify({
+          event: 'paystack_webhook_mismatch',
+          reference: paymentRef,
+          expectedAmount: payment.amount,
+          receivedAmount: payload.data.amount,
+          expectedCurrency: payment.currency,
+          receivedCurrency: payload.data.currency,
+        }),
+      );
+      return c.json({ received: true, ignored: 'amount_or_currency_mismatch' });
+    }
+
+    await grantPaymentIdempotently(c.env.DB, paymentRef, payload);
   }
 
   return c.json({ received: true });
@@ -705,16 +1082,18 @@ paymentRoutes.post('/verify', async (c) => {
 
     const data = (await verifyRes.json()) as PaystackVerifyResponse;
     if (
+      !data.status ||
       data.data?.status !== 'success' ||
-      (typeof data.data.amount === 'number' && data.data.amount < payment.amount) ||
+      typeof data.data.amount !== 'number' ||
+      data.data.amount < payment.amount ||
       (data.data.currency && data.data.currency.toUpperCase() !== payment.currency.toUpperCase())
     ) {
       return c.json({ verified: false, error: 'Payment has not been completed yet.' }, 402);
     }
 
     verificationPayload = data;
-  } else if (c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY) {
-    // Reject sandbox shortcut when live gateway keys are configured in production.
+  } else if (resolveActiveGateway(c.env) !== 'sandbox') {
+    // Reject sandbox shortcut when the active gateway is live.
     return c.json({ error: 'Sandbox verification is disabled in live mode.' }, 403);
   }
 

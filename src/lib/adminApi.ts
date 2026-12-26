@@ -151,8 +151,10 @@ export interface AdminOverviewStats {
 export interface AdminHealth {
   hasDeepgram: boolean;
   hasOpenRouter: boolean;
+  hasPaystack?: boolean;
   hasKorapay: boolean;
   hasAI: boolean;
+  activeGateway?: string;
   paymentMode: string;
   aiModelTier: AiModelTier;
   timestamp: string;
@@ -249,9 +251,11 @@ export interface PublicHealthResponse {
   timestamp: string;
   hasDeepgram: boolean;
   hasOpenRouter: boolean;
+  hasPaystack?: boolean;
   hasKorapay: boolean;
   hasAI: boolean;
   aiModelTier: AiModelTier;
+  activeGateway?: string;
   paymentMode: string;
 }
 

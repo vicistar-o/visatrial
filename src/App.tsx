@@ -116,7 +116,8 @@ function computeInitialBoot(): BootState {
   if (typeof window !== 'undefined') {
     pathname = window.location.pathname || '/';
     const params = new URLSearchParams(window.location.search);
-    urlPaymentRef = params.get('payment_ref') || params.get('reference');
+    urlPaymentRef =
+      params.get('payment_ref') || params.get('reference') || params.get('trxref');
     hasMagicLink = Boolean(params.get('email') && params.get('token'));
     hasSessionParam = Boolean(params.get('session'));
   }
@@ -417,6 +418,7 @@ export function App() {
     if (boot.initialPaymentRef) {
       cleanUrl.searchParams.delete('payment_ref');
       cleanUrl.searchParams.delete('reference');
+      cleanUrl.searchParams.delete('trxref');
       cleanUrl.searchParams.delete('plan');
       window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
       return cleanupTelemetry;

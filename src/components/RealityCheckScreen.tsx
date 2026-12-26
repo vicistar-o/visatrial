@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import {
   MONEY_STAKES_LABEL,
+  type ChannelMode,
   type CurrencyCode,
   type GeoPricing,
   type IntakeProfile,
   type VerdictReport,
 } from '../types/visatrial';
 import { initPayment, verifyPayment } from '../lib/api';
+import { launchPaystackCheckout } from '../lib/paystack';
 import {
   clearPendingPayment,
   getOrCreateAnonymousSessionId,
@@ -15,22 +17,6 @@ import {
   savePendingPayment,
 } from '../lib/storage';
 import { trackEvent } from '../lib/telemetry';
-
-declare global {
-  interface Window {
-    PaystackPop?: {
-      setup: (config: {
-        key: string;
-        email: string;
-        amount: number;
-        currency: string;
-        ref: string;
-        callback: (response: { reference: string }) => void;
-        onClose: () => void;
-      }) => { openIframe: () => void };
-    };
-  }
-}
 
 interface RealityCheckScreenProps {
   verdict: VerdictReport;
@@ -114,7 +100,7 @@ export function RealityCheckScreen({
     }
   };
 
-  const handleCheckout = async () => {
+  const handleCheckout = async (channelMode: ChannelMode = 'native') => {
     if (!email.trim()) {
       setError('Enter your email from the dashboard to continue.');
       return;
@@ -128,6 +114,7 @@ export function RealityCheckScreen({
         email: email.trim().toLowerCase(),
         plan: 'step2_full_training',
         currency,
+        channelMode,
         anonymousSessionId: getOrCreateAnonymousSessionId(),
         intake,
         refCode: getRefCode() ?? undefined,
@@ -141,7 +128,11 @@ export function RealityCheckScreen({
         plan: 'step2_full_training',
       });
 
-      trackEvent('payment_init', { plan: 'step2_full_training', provider: init.provider, currency, reference: init.reference }, { flushNow: true });
+      trackEvent(
+        'payment_init',
+        { plan: 'step2_full_training', provider: init.provider, currency: init.currency, channelMode, reference: init.reference },
+        { flushNow: true },
+      );
 
       if (init.provider === 'korapay' && init.checkoutUrl) {
         document.documentElement.setAttribute('data-checkout-open', 'true');
@@ -149,31 +140,30 @@ export function RealityCheckScreen({
         return;
       }
 
-      if (init.provider === 'paystack' && init.paystackPublicKey && window.PaystackPop) {
-        document.documentElement.setAttribute('data-checkout-open', 'true');
-        const handler = window.PaystackPop.setup({
-          key: init.paystackPublicKey,
-          email: init.email,
-          amount: init.amountMinor,
-          currency: init.currency,
-          ref: init.reference,
-          callback: (resp) => {
-            document.documentElement.removeAttribute('data-checkout-open');
-            void runVerify(resp.reference || init.reference);
+      if (init.provider === 'paystack') {
+        await launchPaystackCheckout({
+          accessCode: init.accessCode,
+          checkoutUrl: init.checkoutUrl,
+          reference: init.reference,
+          onSuccess: (ref) => {
+            void runVerify(ref || init.reference);
           },
-          onClose: () => {
-            document.documentElement.removeAttribute('data-checkout-open');
+          onCancel: () => {
             trackEvent('closed_checkout', { provider: 'paystack', plan: 'step2_full_training' });
             setBusy(false);
           },
+          onError: (msg) => {
+            setError(msg);
+            setBusy(false);
+          },
         });
-        handler.openIframe();
         return;
       }
 
       // Sandbox / instant verification path
       await runVerify(init.reference);
     } catch (err) {
+      document.documentElement.removeAttribute('data-checkout-open');
       setError(err instanceof Error ? err.message : 'Unable to start checkout.');
       setBusy(false);
     }
@@ -234,7 +224,7 @@ export function RealityCheckScreen({
           <button
             type="button"
             disabled={busy}
-            onClick={handleCheckout}
+            onClick={() => void handleCheckout('native')}
             className="group flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 text-[15px] font-semibold text-black transition-all hover:bg-[#F5F5F7] active:scale-[0.98] disabled:opacity-60"
           >
             {busy ? (
@@ -253,6 +243,17 @@ export function RealityCheckScreen({
           <p className="text-center text-[12.5px] leading-relaxed text-[#8E8E93]">
             8 full interviews with strict &amp; impatient officers. One-time, no subscription.
           </p>
+
+          {currency === 'NGN' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleCheckout('all')}
+              className="block w-full text-center text-[11.5px] text-[#71717A] transition-colors hover:text-[#D4D4D8] disabled:opacity-40"
+            >
+              {geo?.allMethodsToggleLabel || 'Prefer card or USSD? Pay with all methods'}
+            </button>
+          )}
 
           <p className="text-center text-[11px] leading-relaxed text-[#636366]">
             By paying, you agree to our{' '}

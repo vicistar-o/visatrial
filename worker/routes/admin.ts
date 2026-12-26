@@ -11,6 +11,7 @@ import {
 } from '../lib/adminPeople';
 import { timingSafeEqual } from '../lib/crypto';
 import { FUNNEL_STEPS, getStageRank } from '../lib/funnel';
+import { resolveActiveGateway, resolvePaymentMode } from '../lib/paystackChannels';
 import type { RuntimeEnv } from '../lib/prompts';
 
 type AiModelTier = 'free' | 'paid';
@@ -519,12 +520,8 @@ adminRoutes.get('/overview', async (c) => {
         ? Number(((paidUsers / totalUsers) * 100).toFixed(1))
         : 0;
 
-  const paymentMode =
-    c.env.KORAPAY_SECRET_KEY || c.env.PAYSTACK_SECRET_KEY
-      ? 'live'
-      : c.env.PAYMENT_MODE === 'live'
-        ? 'live'
-        : 'sandbox';
+  const activeGateway = resolveActiveGateway(c.env);
+  const paymentMode = resolvePaymentMode(c.env);
 
   const recentPeople = (recentVisitorsRes.results ?? []).map((vp) => {
     const hasPaid = Number(vp.has_paid ?? 0) === 1 || vp.furthest_stage_rank >= 8;
@@ -577,8 +574,10 @@ adminRoutes.get('/overview', async (c) => {
     health: {
       hasDeepgram: Boolean(c.env.DEEPGRAM_API_KEY),
       hasOpenRouter: Boolean(c.env.OPENROUTER_API_KEY),
+      hasPaystack: Boolean(c.env.PAYSTACK_SECRET_KEY),
       hasKorapay: Boolean(c.env.KORAPAY_SECRET_KEY),
       hasAI: Boolean(c.env.AI),
+      activeGateway,
       paymentMode,
       aiModelTier: aiSetting.ai_model_tier,
       timestamp: new Date().toISOString(),

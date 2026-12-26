@@ -41,24 +41,31 @@
   ```powershell
   npx wrangler secret put ADMIN_PASSWORD
   ```
-- [ ] Align `wrangler.jsonc` `vars.PAYMENT_MODE` from `"sandbox"` to `"live"` to match the live KoraPay secret, then redeploy.
+- [x] Add `PAYSTACK_SECRET_KEY` Cloudflare Worker secret to activate live Paystack checkout (`rk_live_` restricted key uploaded; KoraPay is switched off by default via `PAYMENT_PROVIDER = "paystack"`).
+- [ ] Configure Paystack Dashboard Webhook URL:
+  - Temporary staging: `https://visatrial.aliax.xyz/api/payments/webhooks/paystack`
+  - Final domain cutover: `https://visatrial.com/api/payments/webhooks/paystack`
+- [ ] *(Optional hardening)* Add `PAYSTACK_WEBHOOK_SECRET` (`whsec_...` from Paystack Dashboard → Developers → API Configuration) for local HMAC verification of modern `Paystack-Signature` headers. Until then, webhooks authenticated with the `rk_live_` key automatically verify server-to-server against Paystack's live `/transaction/verify/:reference` API before granting.
+  ```powershell
+  npx wrangler secret put PAYSTACK_WEBHOOK_SECRET
+  ```
+- [ ] Verify Paystack Dashboard → **Settings → Preferences**: enable **Pay with Transfer** (direct Nigeria bank transfer), **Cards**, **Apple Pay**, **Google Pay**, and **Accept international payments** (settled in NGN or USD domiciliary account).
+- [x] Align `wrangler.jsonc` `vars.PAYMENT_MODE` to `"live"` to match live Paystack.
 - [ ] Add `RESEND_API_KEY` Cloudflare Worker secret for live magic-link and saved risk-file emails, and configure `support@visatrial.com` / `noreply@visatrial.com` DNS (**MX / SPF / DKIM**) once `visatrial.com` is owned:
   ```powershell
   npx wrangler secret put RESEND_API_KEY
   ```
-- [ ] Enable **USD payment channel** on KoraPay merchant account (currently NGN-only with automatic USD→NGN fallback).
-- [ ] Remove unused third-party Paystack inline script (`https://js.paystack.co/v1/inline.js` at `index.html:213`) if KoraPay is the sole gateway.
 - [ ] **Physical phone test** (iPhone Safari + Android Chrome + IG/FB/TikTok in-app webviews):
   - [ ] Microphone permission prompt & voice capture
   - [ ] Silent typing mode keyboard height / viewport overlap
   - [ ] Android hardware back button handling
-  - [ ] OPay / bank app redirect tab-kill & checkout recovery
+  - [ ] Paystack InlineJS V2 bank transfer popup + OPay / bank app redirect tab-kill & checkout recovery
 - [ ] **Headphone audio check**:
   - [ ] Flux TTS warmth / clarity
   - [ ] `public/audio/fx_embassy_room.mp3` loop seam
   - [ ] 4× keyboard FX (`fx_keyboard.mp3`, `fx_keyboard_2.mp3`, `fx_keyboard_3.mp3`, `fx_keyboard_4.mp3`)
   - [ ] Optional `fx_stamp.mp3` on debrief stamp
 - [ ] **Final live E2E smoke test**:
-  - [ ] KoraPay live end-to-end payment + credit unlock
+  - [ ] Paystack live end-to-end payment (Nigeria direct bank transfer + international card/wallet fallback) + credit unlock
   - [ ] Debrief truthful bracketed rewrites (no hallucinated facts)
   - [ ] Magic-link sign-in email delivery & session restore

@@ -1382,27 +1382,40 @@ export function AdminConsole({ onExitToSite }: AdminConsoleProps) {
               <section className="rounded-2xl border border-white/[0.08] bg-[#101013] p-4">
                 <h2 className="text-[14px] font-bold text-white">System Status</h2>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {[
-                    { label: 'Deepgram', ok: publicHealth?.hasDeepgram ?? overview?.health.hasDeepgram },
-                    { label: 'OpenRouter', ok: publicHealth?.hasOpenRouter ?? overview?.health.hasOpenRouter },
-                    { label: 'KoraPay', ok: publicHealth?.hasKorapay ?? overview?.health.hasKorapay },
-                    { label: 'Workers AI', ok: publicHealth?.hasAI ?? overview?.health.hasAI },
-                    { label: 'Build', text: String(versionInfo?.buildId ?? 'dev') },
-                    { label: 'Checkout', text: String(publicHealth?.paymentMode ?? overview?.health.paymentMode ?? 'unknown') },
-                  ].map((item) => (
-                    <div key={item.label} className="rounded-xl border border-white/[0.06] bg-[#08080A] px-3 py-2.5">
-                      <p className="text-[11px] text-[#71717A]">{item.label}</p>
-                      {'text' in item ? (
-                        <p className="mt-0.5 truncate font-mono text-[12px] font-semibold capitalize text-white">
-                          {item.text}
+                  {(() => {
+                    const activeGateway = publicHealth?.activeGateway ?? overview?.health.activeGateway ?? 'sandbox';
+                    const hasPaystack = Boolean(publicHealth?.hasPaystack ?? overview?.health.hasPaystack);
+                    const hasKorapay = Boolean(publicHealth?.hasKorapay ?? overview?.health.hasKorapay);
+                    return [
+                      { label: 'Deepgram', status: (publicHealth?.hasDeepgram ?? overview?.health.hasDeepgram) ? 'Connected' : 'Missing', tone: (publicHealth?.hasDeepgram ?? overview?.health.hasDeepgram) ? 'ok' : 'bad' },
+                      { label: 'OpenRouter', status: (publicHealth?.hasOpenRouter ?? overview?.health.hasOpenRouter) ? 'Connected' : 'Missing', tone: (publicHealth?.hasOpenRouter ?? overview?.health.hasOpenRouter) ? 'ok' : 'bad' },
+                      { label: 'Paystack', status: hasPaystack ? 'Connected' : 'Needs key', tone: hasPaystack ? 'ok' : 'warn' },
+                      { label: 'KoraPay', status: activeGateway === 'korapay' && hasKorapay ? 'Active' : hasKorapay ? 'Off (standby)' : 'Off', tone: activeGateway === 'korapay' && hasKorapay ? 'ok' : 'muted' },
+                      { label: 'Workers AI', status: (publicHealth?.hasAI ?? overview?.health.hasAI) ? 'Connected' : 'Missing', tone: (publicHealth?.hasAI ?? overview?.health.hasAI) ? 'ok' : 'bad' },
+                      { label: 'Gateway', status: activeGateway, tone: activeGateway === 'sandbox' ? 'warn' : 'plain' },
+                      { label: 'Checkout', status: String(publicHealth?.paymentMode ?? overview?.health.paymentMode ?? 'unknown'), tone: 'plain' },
+                      { label: 'Build', status: String(versionInfo?.buildId ?? 'dev'), tone: 'plain' },
+                    ].map((item) => (
+                      <div key={item.label} className="rounded-xl border border-white/[0.06] bg-[#08080A] px-3 py-2.5">
+                        <p className="text-[11px] text-[#71717A]">{item.label}</p>
+                        <p
+                          className={`mt-0.5 truncate text-[12px] font-semibold ${
+                            item.tone === 'ok'
+                              ? 'text-[#34D399]'
+                              : item.tone === 'warn'
+                                ? 'text-[#FBBF24]'
+                                : item.tone === 'bad'
+                                  ? 'text-[#F87171]'
+                                  : item.tone === 'muted'
+                                    ? 'text-[#71717A]'
+                                    : 'font-mono capitalize text-white'
+                          }`}
+                        >
+                          {item.status}
                         </p>
-                      ) : (
-                        <p className={`mt-0.5 text-[12px] font-semibold ${item.ok ? 'text-[#34D399]' : 'text-[#F87171]'}`}>
-                          {item.ok ? 'Connected' : 'Missing'}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    ));
+                  })()}
                 </div>
               </section>
 
