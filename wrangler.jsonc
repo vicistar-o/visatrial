@@ -65,6 +65,7 @@
     "SUPPORT_EMAIL": "support@visatrial.com",
     "PAYMENT_MODE": "live",
     "PAYMENT_PROVIDER": "paystack",
-    "PAYSTACK_ACCOUNT_COUNTRY": "NG"
+    "PAYSTACK_ACCOUNT_COUNTRY": "NG",
+    "PAYSTACK_SUPPORTED_CURRENCIES": "NGN"
   }
 }

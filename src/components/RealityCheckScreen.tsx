@@ -244,6 +244,12 @@ export function RealityCheckScreen({
             8 full interviews with strict &amp; impatient officers. One-time, no subscription.
           </p>
 
+          {currency === 'USD' && geo?.usdDirectSupported === false && (
+            <p className="text-center text-[11px] text-[#71717A]">
+              Processed as ₦{ngnPrice.toLocaleString()} NGN · auto-converted by your card
+            </p>
+          )}
+
           {currency === 'NGN' && (
             <button
               type="button"

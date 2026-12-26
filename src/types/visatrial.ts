@@ -147,6 +147,7 @@ export interface GeoPricing {
   nativeChannelHint?: string;
   supportsAllMethodsToggle?: boolean;
   allMethodsToggleLabel?: string;
+  usdDirectSupported?: boolean;
 }
 
 export interface PaymentInitResponse {

@@ -48,7 +48,7 @@
   ```powershell
   npx wrangler secret put PAYSTACK_WEBHOOK_SECRET
   ```
-- [ ] Verify Paystack Dashboard → **Settings → Preferences**: enable **Pay with Transfer** (direct Nigeria bank transfer), **Cards**, **Apple Pay**, **Google Pay**, and **Accept international payments** (settled in NGN or USD domiciliary account).
+- [ ] Verify Paystack Dashboard → **Settings → Preferences**: enable **Pay with Transfer** (direct Nigeria bank transfer), **Cards**, **Apple Pay**, **Google Pay**, and **Accept international payments** (settled in NGN). *(If you later link a Zenith Bank USD domiciliary account and enable direct USD on Paystack, update `PAYSTACK_SUPPORTED_CURRENCIES` in `wrangler.jsonc` from `"NGN"` to `"NGN,USD"` and redeploy.)*
 - [x] Align `wrangler.jsonc` `vars.PAYMENT_MODE` to `"live"` to match live Paystack.
 - [ ] Add `RESEND_API_KEY` Cloudflare Worker secret for live magic-link and saved risk-file emails, and configure `support@visatrial.com` / `noreply@visatrial.com` DNS (**MX / SPF / DKIM**) once `visatrial.com` is owned:
   ```powershell

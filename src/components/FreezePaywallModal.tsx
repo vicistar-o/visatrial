@@ -369,6 +369,12 @@ export function FreezePaywallModal({
               </span>
             </div>
 
+            {currency === 'USD' && geo?.usdDirectSupported === false && (
+              <p className="text-center text-[11px] text-[#71717A]">
+                Processed as ₦{ngnPrice.toLocaleString()} NGN · auto-converted by your card
+              </p>
+            )}
+
             <p className="text-center text-[11px] leading-relaxed text-[#636366]">
               By paying, you agree to our{' '}
               <a

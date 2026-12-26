@@ -31,5 +31,6 @@ geoRoutes.get('/', (c) => {
     nativeChannelHint: profile.nativeChannelHint,
     supportsAllMethodsToggle: profile.supportsAllMethodsToggle,
     allMethodsToggleLabel: profile.allMethodsToggleLabel,
+    usdDirectSupported: profile.usdDirectSupported,
   });
 });

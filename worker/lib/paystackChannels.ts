@@ -30,6 +30,7 @@ export interface CountryPaymentProfile {
   nativeChannelHint: PaystackChannel;
   supportsAllMethodsToggle: boolean;
   allMethodsToggleLabel?: string;
+  usdDirectSupported: boolean;
 }
 
 export interface MerchantCapabilities {
@@ -180,6 +181,7 @@ export function resolveCountryPaymentProfile(
   const country = normalizeCountryCode(rawCountry);
   const { merchantCountry, supportedCurrencies } = getMerchantCapabilities(env);
   const rail = COUNTRY_NATIVE_RAILS[country];
+  const usdDirectSupported = supportedCurrencies.has('USD');
 
   if (country === 'NG' && supportedCurrencies.has('NGN')) {
     return {
@@ -189,6 +191,7 @@ export function resolveCountryPaymentProfile(
       nativeChannelHint: COUNTRY_NATIVE_RAILS.NG.nativeChannelHint,
       supportsAllMethodsToggle: COUNTRY_NATIVE_RAILS.NG.supportsAllMethodsToggle,
       allMethodsToggleLabel: COUNTRY_NATIVE_RAILS.NG.allMethodsToggleLabel,
+      usdDirectSupported,
     };
   }
 
@@ -205,6 +208,7 @@ export function resolveCountryPaymentProfile(
       nativeChannelHint: rail.nativeChannelHint,
       supportsAllMethodsToggle: rail.supportsAllMethodsToggle,
       allMethodsToggleLabel: rail.allMethodsToggleLabel,
+      usdDirectSupported,
     };
   }
 
@@ -214,6 +218,7 @@ export function resolveCountryPaymentProfile(
     nativeMethodLabel: INTERNATIONAL_METHOD_LABEL,
     nativeChannelHint: 'card',
     supportsAllMethodsToggle: false,
+    usdDirectSupported,
   };
 }
 
@@ -333,22 +338,26 @@ export function buildPaystackInitAttempts(params: {
           ];
 
     // Append safe USD -> NGN international card/wallet fallbacks if local currency isn't enabled on Paystack
+    if (supportedCurrencies.has('USD')) {
+      localAttempts.push(
+        {
+          currency: 'USD',
+          channels: ['card', 'apple_pay', 'google_pay'],
+          reason: 'intl_usd_card_wallets',
+        },
+        {
+          currency: 'USD',
+          channels: ['card', 'apple_pay'],
+          reason: 'intl_usd_card_apple_pay',
+        },
+        {
+          currency: 'USD',
+          channels: ['card'],
+          reason: 'intl_usd_card_only',
+        },
+      );
+    }
     localAttempts.push(
-      {
-        currency: 'USD',
-        channels: ['card', 'apple_pay', 'google_pay'],
-        reason: 'intl_usd_card_wallets',
-      },
-      {
-        currency: 'USD',
-        channels: ['card', 'apple_pay'],
-        reason: 'intl_usd_card_apple_pay',
-      },
-      {
-        currency: 'USD',
-        channels: ['card'],
-        reason: 'intl_usd_card_only',
-      },
       {
         currency: 'NGN',
         channels: ['card', 'apple_pay', 'google_pay'],
@@ -370,22 +379,29 @@ export function buildPaystackInitAttempts(params: {
   }
 
   // Case 3: International / USD (never includes Nigerian bank_transfer or ussd!)
-  return dedupeAttempts([
-    {
-      currency: 'USD',
-      channels: ['card', 'apple_pay', 'google_pay'],
-      reason: 'intl_usd_card_wallets',
-    },
-    {
-      currency: 'USD',
-      channels: ['card', 'apple_pay'],
-      reason: 'intl_usd_card_apple_pay',
-    },
-    {
-      currency: 'USD',
-      channels: ['card'],
-      reason: 'intl_usd_card_only',
-    },
+  // When PAYSTACK_SUPPORTED_CURRENCIES omits USD (e.g. Nigeria Starter settled in NGN),
+  // skip the wasted USD 403 round-trip and jump straight to NGN card/Apple Pay/Google Pay.
+  const intlAttempts: PaystackInitAttempt[] = [];
+  if (supportedCurrencies.has('USD')) {
+    intlAttempts.push(
+      {
+        currency: 'USD',
+        channels: ['card', 'apple_pay', 'google_pay'],
+        reason: 'intl_usd_card_wallets',
+      },
+      {
+        currency: 'USD',
+        channels: ['card', 'apple_pay'],
+        reason: 'intl_usd_card_apple_pay',
+      },
+      {
+        currency: 'USD',
+        channels: ['card'],
+        reason: 'intl_usd_card_only',
+      },
+    );
+  }
+  intlAttempts.push(
     {
       currency: 'NGN',
       channels: ['card', 'apple_pay', 'google_pay'],
@@ -401,7 +417,8 @@ export function buildPaystackInitAttempts(params: {
       channels: ['card'],
       reason: 'intl_ngn_fallback_card_only',
     },
-  ]);
+  );
+  return dedupeAttempts(intlAttempts);
 }
 
 export function isPaystackCurrencyError(

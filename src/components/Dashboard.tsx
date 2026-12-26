@@ -693,6 +693,11 @@ export function Dashboard({
                       {geo?.allMethodsToggleLabel || 'Prefer card or USSD? Pay with all methods'}
                     </button>
                   )}
+                  {currency === 'USD' && geo?.usdDirectSupported === false && (
+                    <p className="text-center text-[11px] text-[#71717A]">
+                      Processed as ₦{ngnBundle.toLocaleString()} NGN · auto-converted by your card
+                    </p>
+                  )}
                   {geo?.paymentMode === 'sandbox' && (
                     <p className="text-center font-mono text-[10px] text-amber-400/75">
                       Sandbox checkout enabled

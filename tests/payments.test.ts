@@ -546,6 +546,58 @@ describe('/api/payments Paystack-first init, fallback, webhook & verify', () => 
     expect(payments[0]?.currency).toBe('NGN');
   });
 
+  it('skips USD 403 round-trip when PAYSTACK_SUPPORTED_CURRENCIES is NGN-only and keeps international card/wallet channels', async () => {
+    const app = createTestApp();
+    const { db } = createPaymentMockD1();
+    const env = makeEnv(db, {
+      PAYSTACK_SECRET_KEY: 'sk_test_ps',
+      PAYSTACK_SUPPORTED_CURRENCIES: 'NGN',
+    });
+
+    const geoRes = await app.request('/api/geo', { headers: { 'CF-IPCountry': 'US' } }, env);
+    const geoBody = (await geoRes.json()) as Record<string, unknown>;
+    expect(geoBody.defaultCurrency).toBe('USD');
+    expect(geoBody.usdDirectSupported).toBe(false);
+
+    const sentPayloads: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL | Request, init?: Parameters<typeof fetch>[1]) => {
+        const payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sentPayloads.push(payload);
+        return new Response(
+          JSON.stringify({
+            status: true,
+            data: {
+              access_code: 'ac_fast_ngn_intl',
+              authorization_url: 'https://checkout.paystack.com/ac_fast_ngn_intl',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    const res = await app.request(
+      '/api/payments/init',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-IPCountry': 'US' },
+        body: JSON.stringify({ email: 'us@example.com', plan: 'step1_continue', currency: 'USD' }),
+      },
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]?.currency).toBe('NGN');
+    expect(sentPayloads[0]?.channels).toEqual(['card', 'apple_pay', 'google_pay']);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.currency).toBe('NGN');
+    expect(body.requestedCurrency).toBe('USD');
+    expect(body.currencyFallback).toBe(true);
+  });
+
   it('falls back from unavailable bank_transfer channel to multi-channel then dashboard default', async () => {
     const app = createTestApp();
     const { db } = createPaymentMockD1();
