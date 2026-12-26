@@ -88,7 +88,7 @@ export function GeoInfoPage({
             </h1>
             <div className="mt-4 rounded-2xl border border-white/[0.09] bg-[#101013] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] md:p-5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#F59E0B]/90">
-                Quick Answer
+                {spec.category === 'Legal' ? 'Overview' : 'Quick Answer'}
               </p>
               <p className="mt-1.5 text-[15px] leading-[1.58] text-[#E4E4E7] md:text-[16px]">
                 {spec.summary}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPathForScreen, parseAppRoute } from '../src/lib/history';
+import { renderGeoSsrPage } from '../worker/lib/geoSsr';
 import { decodeIntakeFromUrl, encodeIntakeToUrl } from '../src/lib/inAppBrowser';
 import {
   clearUserEmail,
@@ -110,6 +111,12 @@ describe('history route mapping', () => {
     expect(parseAppRoute('/admin/')).toEqual({ screen: 'admin' });
     expect(parseAppRoute('/admin/trials')).toEqual({ screen: 'admin' });
     expect(parseAppRoute('/admin/settings/deep')).toEqual({ screen: 'admin' });
+    expect(parseAppRoute('/terms')).toEqual({ screen: 'geo_info', geoPath: '/terms' });
+    expect(parseAppRoute('/privacy')).toEqual({ screen: 'geo_info', geoPath: '/privacy' });
+    expect(parseAppRoute('/refund-policy')).toEqual({
+      screen: 'geo_info',
+      geoPath: '/refund-policy',
+    });
   });
 
   it('falls back to landing for invalid or unknown routes', () => {
@@ -135,6 +142,33 @@ describe('history route mapping', () => {
       '/tools/214b-risk-check',
     );
     expect(getPathForScreen('admin')).toBe('/admin');
+  });
+
+  it('renders SSR HTML for Paystack-required legal policy pages', async () => {
+    const termsRes = renderGeoSsrPage('/terms', 'https://visatrial.com');
+    expect(termsRes?.status).toBe(200);
+    const termsHtml = await termsRes!.text();
+    expect(termsHtml).toContain('Terms &amp; Conditions');
+    expect(termsHtml).toContain('support@visatrial.com');
+    expect(termsHtml).toContain('href="/privacy"');
+    expect(termsHtml).toContain('href="/refund-policy"');
+
+    const privacyRes = renderGeoSsrPage('/privacy', 'https://visatrial.com');
+    expect(privacyRes?.status).toBe(200);
+    const privacyHtml = await privacyRes!.text();
+    expect(privacyHtml).toContain('Privacy Policy');
+    expect(privacyHtml).toContain('support@visatrial.com');
+    expect(privacyHtml).toContain('href="/terms"');
+    expect(privacyHtml).toContain('href="/refund-policy"');
+
+    const refundRes = renderGeoSsrPage('/refund-policy', 'https://visatrial.com');
+    expect(refundRes?.status).toBe(200);
+    const refundHtml = await refundRes!.text();
+    expect(refundHtml).toContain('Cancellation &amp; Refund Policy');
+    expect(refundHtml).toContain('5–10 business days');
+    expect(refundHtml).toContain('support@visatrial.com');
+    expect(refundHtml).toContain('href="/terms"');
+    expect(refundHtml).toContain('href="/privacy"');
   });
 });
 

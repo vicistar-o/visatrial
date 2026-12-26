@@ -3,8 +3,8 @@ export const DEFAULT_APP_URL = 'https://visatrial.com';
 export const CANONICAL_ENTITY =
   'VisaTrial is an AI-powered US embassy mock interview simulator for F-1, B1/B2, and J-1 visa applicants.';
 
-export const LAST_UPDATED = 'December 24, 2026';
-export const LAST_UPDATED_ISO = '2026-12-24';
+export const LAST_UPDATED = 'December 26, 2026';
+export const LAST_UPDATED_ISO = '2026-12-26';
 
 export const DISCLAIMER_TEXT =
   'Practice simulator only. VisaTrial is not affiliated with the U.S. Department of State, any embassy, or any government agency, and does not guarantee visa approval.';
@@ -23,6 +23,9 @@ export const GEO_INFO_PATHS = [
   '/guides/us-b1-b2-interview-lagos-after-214b',
   '/guides/f1-visa-interview-questions-214b',
   '/guides/j1-visa-interview-prep',
+  '/terms',
+  '/privacy',
+  '/refund-policy',
 ] as const;
 
 export const GEO_TOOL_PATHS = [
@@ -67,7 +70,7 @@ export interface GeoLinkRef {
 
 export interface GeoPageSpec {
   path: GeoSsrPath;
-  category: 'Company' | 'Pricing' | 'FAQ' | 'Comparisons' | 'Guides' | 'Tools';
+  category: 'Company' | 'Pricing' | 'FAQ' | 'Comparisons' | 'Guides' | 'Tools' | 'Legal';
   navLabel: string;
   title: string;
   metaDescription: string;
@@ -980,6 +983,219 @@ export const GEO_PAGES: Record<GeoSsrPath, GeoPageSpec> = {
       { label: 'F-1 214(b) Triggers Guide', path: '/guides/f1-visa-interview-questions-214b', hint: 'Funding follow-up prep' },
       { label: 'J-1 Prep Guide', path: '/guides/j1-visa-interview-prep', hint: 'DS-2019 & funding tips' },
       { label: 'VisaTrial Pricing', path: '/pricing', hint: 'Free 3-Q drill & paid tiers' },
+    ],
+  },
+  '/terms': {
+    path: '/terms',
+    category: 'Legal',
+    navLabel: 'Terms & Conditions',
+    title: 'Terms & Conditions — VisaTrial',
+    metaDescription:
+      'Terms & Conditions governing use of VisaTrial, an AI-powered US embassy mock interview simulator for F-1, B1/B2, and J-1 visa applicants.',
+    h1: 'Terms & Conditions',
+    summary:
+      'These Terms & Conditions govern your access to and use of VisaTrial, an independent AI-powered US embassy mock interview practice simulator for F-1, B1/B2, and J-1 visa applicants. By using the site or completing a purchase, you agree to these terms.',
+    schemaType: 'WebPage',
+    ctaLabel: 'Start free 3-question drill',
+    sections: [
+      {
+        heading: '1. About VisaTrial & Non-Affiliation Disclaimer',
+        directAnswer:
+          'VisaTrial is an independent educational practice simulator designed to help F-1 (Student), B1/B2 (Visitor / Business), and J-1 (Exchange Visitor) applicants practice answering interview questions under timed pressure.',
+        bullets: [
+          'VisaTrial is NOT affiliated with, endorsed by, or connected to the U.S. Department of State, any U.S. embassy or consulate, or any government agency.',
+          'VisaTrial provides interview practice and educational feedback only. It does NOT provide legal advice or immigration representation.',
+          'Using VisaTrial does NOT guarantee visa approval or influence any consular officer’s decision.',
+        ],
+      },
+      {
+        heading: '2. Eligibility & Account Access',
+        directAnswer:
+          'You must be at least 18 years old to purchase or use VisaTrial, or have the consent of a parent or legal guardian if preparing for an F-1 or J-1 student/exchange visa.',
+        paragraphs: [
+          'The free 3-question drill requires no account. When you complete a paid checkout or save your risk file, we associate your interview credits, text transcripts, and debrief reports with the email address you provide. You can restore access anytime via a one-time sign-in magic link sent to that email.',
+          'You are responsible for maintaining access to the email account linked to your purchases and must not share or resell access to your paid credits.',
+        ],
+      },
+      {
+        heading: '3. Pricing & One-Time Payments',
+        directAnswer:
+          'All paid plans on VisaTrial are strictly one-time purchases. There are no recurring subscriptions or automatic renewals.',
+        bullets: [
+          'Free 3-Question Cut-Off Drill: $0 — instant simulated interview with cut-off diagnosis in voice or silent typing mode.',
+          'Single Trial (Continue Q4–Q6): $4.99 USD or ₦4,900 NGN one-time — resumes your interview with live follow-ups and a debrief report.',
+          'Full Training Bundle: $14.99 USD or ₦14,900 NGN one-time — 8 full interviews across Standard, Strict, and Hostile 214(b) Trap modes plus a printable DS-160 Safe-Answer Cheat Sheet.',
+          'Payments are processed securely by authorized third-party payment gateways, including Paystack and KoraPay. VisaTrial never receives or stores your card number, CVV, or bank PIN.',
+        ],
+      },
+      {
+        heading: '4. Acceptable Use & Applicant Truthfulness',
+        directAnswer:
+          'You agree to use VisaTrial strictly for lawful, personal interview preparation and to provide truthful information in all real consular proceedings.',
+        bullets: [
+          'Do not scrape, copy, resell, reverse-engineer, automate abusive requests, or attempt to disrupt VisaTrial’s servers or AI services.',
+          'You are solely responsible for speaking truthfully during any real embassy interview and ensuring consistency with your DS-160, I-20, or DS-2019. VisaTrial never encourages false statements or misrepresentation under INA 212(a)(6)(C)(i).',
+        ],
+      },
+      {
+        heading: '5. Referral Program',
+        directAnswer:
+          'VisaTrial offers an optional referral program that pays a 25% commission on completed, non-refunded paid referrals made through your unique referral link.',
+        paragraphs: [
+          'Eligible referral commissions are paid weekly via bank transfer or PayPal upon claiming via support@visatrial.com. Self-referrals, spam, duplicate accounts, and refunded, disputed, or fraudulent transactions are ineligible and may be forfeited.',
+        ],
+      },
+      {
+        heading: '6. Intellectual Property, Liability & Contact',
+        directAnswer:
+          'VisaTrial owns all simulator software, prompts, officer audio assets, UI designs, and branding. The service is provided on an “as is” and “as available” basis.',
+        paragraphs: [
+          'To the maximum extent permitted by law, VisaTrial is not liable for indirect, incidental, or consequential damages, including visa refusal outcomes, travel losses, or government application fees. Our total cumulative liability for any claim is limited to the amount you actually paid to VisaTrial during the 30 days preceding the claim.',
+          'We may update these Terms & Conditions periodically by posting a revised version with an updated date on this page. For questions, contact support@visatrial.com.',
+        ],
+      },
+    ],
+    related: [
+      { label: 'Privacy Policy', path: '/privacy', hint: 'How we handle your data & audio' },
+      { label: 'Cancellation & Refund Policy', path: '/refund-policy', hint: 'No subscriptions & 7-day refunds' },
+      { label: 'VisaTrial Pricing', path: '/pricing', hint: 'One-time plans & NGN/USD rates' },
+      { label: 'FAQ', path: '/faq', hint: 'Common questions answered' },
+    ],
+  },
+  '/privacy': {
+    path: '/privacy',
+    category: 'Legal',
+    navLabel: 'Privacy Policy',
+    title: 'Privacy Policy — VisaTrial',
+    metaDescription:
+      'Privacy Policy explaining what data VisaTrial collects, how voice audio and transcripts are handled, our third-party processors, and how to delete your data.',
+    h1: 'Privacy Policy',
+    summary:
+      'This Privacy Policy explains what information VisaTrial collects when you use our US embassy mock interview simulator, how we protect it, which service providers help operate the service, and how you can request deletion of your data at any time.',
+    schemaType: 'WebPage',
+    ctaLabel: 'Start free 3-question drill',
+    sections: [
+      {
+        heading: '1. Information We Collect',
+        directAnswer:
+          'We collect only the information needed to run your mock interview, deliver your debrief report, verify payments, and keep the platform reliable.',
+        bullets: [
+          'Intake Profile Answers: Visa category (F-1, B1/B2, or J-1), refusal history, sponsor type, home ties, appointment window, stakes, and biggest worry. During the free drill, these stay locally in your browser; they are sent to our servers only if you save a risk file by email or complete checkout.',
+          'Email Address: Provided voluntarily when you save a risk file, complete checkout, or request a dashboard sign-in magic link.',
+          'Voice Audio & Transcripts: During the free Q1–Q3 drill, recorded audio stays strictly inside your browser memory (RAM) and is never uploaded to our servers. During paid Q4–Q6 or Full Training voice sessions, audio is transmitted solely for real-time speech-to-text transcription and is not permanently stored. Text transcripts and debrief reports are saved so you can review them in your dashboard.',
+          'Payment Metadata: Payment provider, transaction reference, plan, amount, currency, credits granted, and payment status. We never see or store full card numbers, CVVs, or bank PINs.',
+          'Basic Technical Analytics: An anonymized browser visitor ID, device/browser type, approximate country code, referral/UTM source, and funnel interaction events used to diagnose drop-offs and broken experiences.',
+        ],
+      },
+      {
+        heading: '2. How We Use Your Information',
+        directAnswer:
+          'VisaTrial does NOT sell, rent, or trade your personal information to advertisers or third parties.',
+        bullets: [
+          'Operate the interview simulator, generate adaptive follow-up questions, and produce your post-interview debrief report.',
+          'Verify one-time payments, grant interview credits, and track eligible referral commissions.',
+          'Send transactional emails such as saved risk files and passwordless dashboard sign-in links.',
+          'Detect fraud or abuse, debug mobile/browser issues, and improve simulation accuracy.',
+        ],
+      },
+      {
+        heading: '3. Third-Party Service Providers',
+        directAnswer:
+          'We share data only with trusted infrastructure and payment providers strictly necessary to deliver VisaTrial:',
+        bullets: [
+          'Cloudflare: Global hosting, edge Workers compute, and D1 database storage.',
+          'Paystack & KoraPay: Secure checkout and payment verification (subject to their own privacy and PCI-DSS policies).',
+          'Deepgram: Real-time speech-to-text transcription and officer voice synthesis for paid voice sessions.',
+          'OpenRouter / AI Inference Providers: Generating adaptive paid follow-up questions and debrief feedback from text transcripts.',
+          'Resend: Delivering transactional emails (magic sign-in links and saved risk files).',
+        ],
+      },
+      {
+        heading: '4. Local Storage & Browser Persistence',
+        directAnswer:
+          'VisaTrial uses browser localStorage to save your draft answers, active interview progress, referral attribution, and pending payment reference so mobile users do not lose their spot if a tab reloads or a bank app switches focus.',
+        paragraphs: [
+          'You can clear localStorage at any time through your browser settings. Note that unpaid Q1–Q3 voice recordings stay in temporary memory only and vanish as soon as you close or reset the session.',
+        ],
+      },
+      {
+        heading: '5. Data Retention & Deletion Rights',
+        directAnswer:
+          'You can request a copy of your stored data or permanent deletion of your account, transcripts, email leads, and analytics records at any time.',
+        paragraphs: [
+          'We retain paid session transcripts and payment records as long as needed to provide your dashboard access and comply with accounting or legal obligations. To request access or permanent deletion, email support@visatrial.com from the email address associated with your account. We process verified deletion requests within 7 business days.',
+        ],
+      },
+    ],
+    related: [
+      { label: 'Terms & Conditions', path: '/terms', hint: 'Rules of use & disclaimer' },
+      { label: 'Cancellation & Refund Policy', path: '/refund-policy', hint: 'No subscriptions & 7-day refunds' },
+      { label: 'About VisaTrial', path: '/about', hint: 'How our simulator works' },
+      { label: 'FAQ', path: '/faq', hint: 'Common questions answered' },
+    ],
+  },
+  '/refund-policy': {
+    path: '/refund-policy',
+    category: 'Legal',
+    navLabel: 'Refund Policy',
+    title: 'Cancellation & Refund Policy — VisaTrial',
+    metaDescription:
+      'Clear cancellation and refund rules for VisaTrial one-time purchases, including our 7-day refund eligibility window, processing timeline, and support contact.',
+    h1: 'Cancellation & Refund Policy',
+    summary:
+      'VisaTrial charges one-time payments only—there are no subscriptions to cancel. Eligible refunds are issued within 7 days of purchase for unused orders, duplicate charges, or unresolved technical failures, and returned to your original payment method within 5–10 business days.',
+    schemaType: 'WebPage',
+    ctaLabel: 'View pricing',
+    sections: [
+      {
+        heading: '1. Cancellation Policy (No Subscriptions)',
+        directAnswer:
+          'VisaTrial does NOT offer recurring subscriptions, memberships, or automatic renewals.',
+        paragraphs: [
+          'Both the Single Trial ($4.99 USD / ₦4,900 NGN) and the Full Training Bundle ($14.99 USD / ₦14,900 NGN) are strictly one-time purchases. There is nothing to cancel, and you will never be charged again unless you explicitly initiate a new checkout.',
+        ],
+      },
+      {
+        heading: '2. Refund Eligibility (7-Day Window)',
+        directAnswer:
+          'Because paid plans unlock immediate digital access to live AI voice/text interviews and debrief reports, consumed sessions are generally non-refundable. However, we grant a full refund when requested within 7 days of purchase in any of the following cases:',
+        bullets: [
+          'Unused Purchase: You bought a Single Trial or Full Training Bundle and have started or consumed 0 paid interviews.',
+          'Duplicate Charge: You were accidentally billed twice for the same order (verified via transaction reference).',
+          'Technical Failure: A verified platform or checkout-unlock error prevented you from accessing your paid interview and our team could not resolve or restore access within 24 hours.',
+        ],
+      },
+      {
+        heading: '3. Partial Refunds on Full Training Bundles',
+        directAnswer:
+          'If a verified technical outage affects part of your 8-interview Full Training Bundle within 7 days of purchase, we will either immediately restore the affected interview credit(s) to your account or issue a pro-rated refund for the unused interviews.',
+      },
+      {
+        heading: '4. Non-Refundable Situations',
+        directAnswer:
+          'Refunds are not available in the following situations:',
+        bullets: [
+          'Embassy or consular visa refusals/outcomes — VisaTrial is an independent practice simulator and does not guarantee visa approval.',
+          'Change of mind after you have completed a paid interview or generated your debrief report.',
+          'Refund requests submitted more than 7 calendar days after the transaction date.',
+        ],
+      },
+      {
+        heading: '5. How to Request a Refund & Processing Timeline',
+        directAnswer:
+          'To request a refund, email support@visatrial.com with your checkout email address, payment reference, and a brief description of the issue.',
+        bullets: [
+          'Review time: We acknowledge and review all refund requests within 2 business days.',
+          'Payout method & timeline: Approved refunds are processed back to your original payment method via Paystack or KoraPay within 5–10 business days, depending on your bank or card issuer.',
+          'Dispute help: Please reach out to support@visatrial.com first so we can resolve billing issues quickly.',
+        ],
+      },
+    ],
+    related: [
+      { label: 'Terms & Conditions', path: '/terms', hint: 'Service terms & disclaimer' },
+      { label: 'Privacy Policy', path: '/privacy', hint: 'How your data is handled' },
+      { label: 'VisaTrial Pricing', path: '/pricing', hint: 'One-time plans & NGN/USD rates' },
+      { label: 'FAQ', path: '/faq', hint: 'Common questions answered' },
     ],
   },
 };

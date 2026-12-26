@@ -48,6 +48,12 @@ Last updated: December 24, 2026
 - [F-1 Visa Interview Questions & 214(b) Triggers](https://visatrial.com/guides/f1-visa-interview-questions-214b): Core student questions and FY2025 FOIA regional figures.
 - [J-1 Visa Interview Preparation Guide](https://visatrial.com/guides/j1-visa-interview-prep): Exchange visitor purpose, DS-2019 accuracy, funding, and return-ties preparation.
 
+## Legal & Policies
+
+- [Terms & Conditions](https://visatrial.com/terms): Usage terms, non-affiliation disclaimer, one-time pricing, and truthfulness responsibility.
+- [Privacy Policy](https://visatrial.com/privacy): Data collection, RAM-only free audio, paid transcription handling, processors, and deletion rights.
+- [Cancellation & Refund Policy](https://visatrial.com/refund-policy): No subscriptions, 7-day refund eligibility, and 5–10 business day processing timeline.
+
 ## Extended Reference
 
 - [Full LLM Reference](https://visatrial.com/llms-full.txt): Complete plain-text documentation, verified statistics, competitor comparisons, micro-tools, and guide summaries.

@@ -351,6 +351,37 @@ export function FreezePaywallModal({
               <span>One-time · Secure checkout · Instant unlock</span>
             </div>
 
+            <p className="text-center text-[11px] leading-relaxed text-[#636366]">
+              By paying, you agree to our{' '}
+              <a
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-[#A1A1AA]"
+              >
+                Terms &amp; Conditions
+              </a>
+              ,{' '}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-[#A1A1AA]"
+              >
+                Privacy Policy
+              </a>
+              , and{' '}
+              <a
+                href="/refund-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-[#A1A1AA]"
+              >
+                Cancellation &amp; Refund Policy
+              </a>
+              .
+            </p>
+
             {geo?.paymentMode === 'sandbox' && (
               <p className="text-center font-mono text-[10px] text-amber-400/80">
                 Sandbox checkout enabled

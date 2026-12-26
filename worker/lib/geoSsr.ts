@@ -341,6 +341,7 @@ export function renderGeoSsrPage(pathname: string, appUrl?: string): Response | 
     </main>
     <footer>
       <p>Disclaimer: ${escapeHtml(DISCLAIMER_TEXT)}</p>
+      <p><a href="/terms">Terms &amp; Conditions</a> · <a href="/privacy">Privacy Policy</a> · <a href="/refund-policy">Cancellation &amp; Refund Policy</a></p>
       <p>Support: <a href="mailto:support@visatrial.com">support@visatrial.com</a> · <a href="/llms.txt">llms.txt</a> · <a href="/llms-full.txt">llms-full.txt</a> · <a href="/sitemap.xml">sitemap.xml</a></p>
     </footer>
   </body>

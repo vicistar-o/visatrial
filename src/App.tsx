@@ -377,6 +377,20 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [navigate]);
 
+  // Listen for non-popstate footer/policy link navigation so it never collides with Back precedence
+  useEffect(() => {
+    const onNavigatePath = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (typeof detail !== 'string' || !detail.startsWith('/')) {
+        return;
+      }
+      armHistoryGuard();
+      navigateGeoPath(detail);
+    };
+    window.addEventListener('vt:navigate-path', onNavigatePath);
+    return () => window.removeEventListener('vt:navigate-path', onNavigatePath);
+  }, [armHistoryGuard, navigateGeoPath]);
+
   // Keep URL aligned on initial boot, kick off background audio preload, and start telemetry
   useEffect(() => {
     const cleanupTelemetry = installTelemetryLifecycleListeners();
